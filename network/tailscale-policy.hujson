@@ -13,6 +13,13 @@
 		"tag:thicket-second-brain": ["autogroup:admin"],
 		"tag:thicket-bridge":       ["autogroup:admin"],
 		"tag:devhost":              ["autogroup:admin"],
+
+		// prep-live-policy: the trust-zone tags from the draft
+		// (docs/adr/0005-tailnet-tags-name-trust-zones.md). Nothing carries
+		// them yet, so declaring them changes no access.
+		"tag:homelab":              ["autogroup:admin"], // picklelab, replaces tag:server
+		"tag:webhost":              ["autogroup:admin"], // impressed-hosting
+		"tag:jumpbox":              ["autogroup:admin"], // seapickle
 	},
 
 	"nodeAttrs": [
@@ -66,6 +73,42 @@
 			"src":    ["autogroup:member"],
 			"dst":    ["autogroup:self"],
 			"users":  ["autogroup:nonroot", "root"],
+		},
+		// prep-live-policy: tagged nodes are not "self", so they need their own
+		// rule. seapickle runs Tailscale SSH, which takes over port 22 on its
+		// tailnet address, so without this rule tagging it tag:jumpbox cuts off
+		// SSH and only an on-site re-auth undoes it. Must be live before that.
+		{
+			"action": "check",
+			"src":    ["autogroup:member"],
+			"dst":    ["tag:jumpbox", "tag:devhost", "tag:webhost"],
+			"users":  ["autogroup:nonroot"],
+		},
+	],
+
+	// prep-live-policy: auto-approve Tailscale Services advertised by the
+	// hosts meant to serve them. Inert until services and hosts carry these
+	// tags (tag-services).
+	"autoApprovers": {
+		"services": {
+			"tag:homelab":              ["tag:homelab"],
+			"svc:brineworks-dev":       ["tag:devhost"],
+			"svc:openclaw-dev":         ["tag:devhost"],
+			"svc:openclaw-widgets-dev": ["tag:devhost"],
+		},
+	},
+
+	// prep-live-policy: the owner keeps SSH (check mode, non-root) to every
+	// tagged zone a person logs into, seapickle's tag:jumpbox above all.
+	// OWNER_LOGIN is a placeholder: `just tailscale-policy-render` fills in the
+	// real login for the console, and `just tailscale-policy-validate` does
+	// the same before sending. A failing test blocks the save.
+	"sshTests": [
+		{
+			"src":   "OWNER_LOGIN",
+			"dst":   ["tag:jumpbox", "tag:devhost", "tag:webhost"],
+			"check": ["pickles"],
+			"deny":  ["root"],
 		},
 	],
 
