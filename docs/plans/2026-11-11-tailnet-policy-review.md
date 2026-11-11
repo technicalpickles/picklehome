@@ -1,0 +1,194 @@
+# Tailnet policy review
+
+Point-in-time review of the tailnet's access policy, tags, keys and device
+hygiene, taken 2026-11-11 from the live API with the read-only OAuth client.
+Written as the criticism a reviewer would raise, then a draft fix and a plan
+for checking the draft's assumptions before it goes live.
+
+- Draft policy: [`network/tailscale-policy.draft.hujson`](../../network/tailscale-policy.draft.hujson). Not applied.
+- Backlog: taskwarrior `0b32e876-290b-4707-bbb7-2115b4607b00` (move off the default allow-all).
+
+## The headline
+
+The policy is the default template with six tags added. Its first line still
+reads `// Example/default ACLs for unrestricted connections.` and the default
+grant is still live:
+
+```json
+{"src": ["*"], "dst": ["*"], "ip": ["*"]}
+```
+
+That grant makes the two scoped rules decorative. Both are already allowed by
+the wildcard:
+
+- `tag:ci-agent` to `tag:ci` on `tcp:9000`
+- `tag:thicket-bridge` to `tag:thicket-second-brain:443`
+
+Six tags, two scoped rules, no enforcement. It is a flat network with labels.
+
+## Findings
+
+### Access
+
+| # | Finding | Why it matters |
+|---|---|---|
+| A1 | `woodpecker` (`tag:ci`) has Funnel and can reach every node and service. | The one internet-facing node has the whole tailnet behind it. The Woodpecker README is careful to put Funnel on a dedicated node instead of picklelab's identity; the policy then gives that node everything anyway. |
+| A2 | `woodpecker-agent` (`tag:ci-agent`) has the same flat access. | It executes repo code. |
+| A3 | Two reusable auth keys carry no tags ("thicket-second-brain dev", "thicket-bridge dev"). | A node joining with an untagged key joins as the owner. Device approval is off, so the key alone is enough. They expire 2026-12-10 and 2026-12-11. |
+| A4 | Tailscale SSH covers personal devices only. The single rule is member to `autogroup:self`, root included. | Tagged nodes are not "self", so every server is reached by plain sshd over the wildcard. |
+| A5 | The Woodpecker README says gRPC `:9000` is reachable "by tailnet members only". | True of Funnel (it is absent from `AllowFunnel`), but inside the tailnet every node can reach it. |
+
+### Structure
+
+| # | Finding | Why it matters |
+|---|---|---|
+| S1 | The policy is not in git. `aclsExternallyManagedOn` is false and it is edited by hand in the admin console. | The repo has an audit script, a rotation runbook and a checked-in `funnel.json`, and no copy of the rule set they depend on. |
+| S2 | No `tests` block. The commented-out example is still there. | Nothing catches a rule that stops doing what it was meant to. Task `0b32e876` already says the move to default-deny "wants ACL tests". |
+| S3 | `acls` and `grants` are both in use. | The legacy `acls` block sits at the bottom, after the commented tests, and is easy to miss. |
+| S4 | Tags mix two schemes: roles (`server`, `ci`, `ci-agent`, `devhost`) and one project's two instances (`thicket-second-brain`, `thicket-bridge`). | Not wrong, but a reader has to work out which kind each tag is. |
+| S5 | `tag:devhost` has no devices and no auth key. `homelab/devhost/new.sh` expects a key restricted to it. | Either the script has never been run for real or the key was revoked. |
+| S6 | `seapickle` and `kenny-chen` are untagged Linux nodes owned by the user. | By `network/tailscale_audit.py`'s own rules, seapickle is "expiry disabled but untagged" and kenny-chen is "unknown". Likely untagged so the `autogroup:self` SSH rule covers them. |
+
+### Services
+
+| # | Finding | Why it matters |
+|---|---|---|
+| V1 | Ten services, three tagged (`openclaw`, `openwebui`, `taskchampion` carry `tag:server`). | The other seven cannot be targeted by tag. |
+| V2 | `svc:brineworks-dev`, `svc:openclaw-dev` and `svc:openclaw-widgets-dev` are defined but nothing advertises them. | picklelab's routes cover the other seven. Only tagged nodes can host a service, and no other tagged node advertises any. |
+| V3 | No `autoApprovers`. | Every new service is a manual approval in the console. |
+
+### Hygiene
+
+| # | Finding |
+|---|---|
+| H1 | `joshs-macbook-pro` has been offline 130 days, its key expired 2026-09-17, it is on 1.98.2, and it is still in the tailnet. |
+| H2 | Both iOS devices report the hostname `localhost`. |
+| H3 | `thicket-second-brain` runs a dirty dev build (`1.102.3-dev20260906-…-dirty`). |
+| H4 | Client versions span 1.98 to 1.104 with tailnet-wide auto-update on. |
+| H5 | The OAuth client is `all:read` and never expires. `.env.template` and the rotation runbook describe it as Policy File read plus a few extras. |
+| H6 | No webhooks. The 2026-09-17 key-expiry outage cost picklelab its tag, and nothing pushes a warning about the next expiry. |
+| H7 | `CLAUDE.md` and `README.md` call seapickle a subnet router. `homelab/seapickle/README.md` says it deliberately is not one, and the live device advertises no routes. |
+
+### What holds up
+
+- Tagged infra nodes have key expiry disabled, and the audit script flags the
+  node that loses its tag.
+- Funnel is on a dedicated node, and gRPC is kept out of `AllowFunnel`.
+- CI keys are tagged per purpose (`tag:ci`, `tag:ci-agent`).
+- One owner, so `autogroup:admin` owning every tag is fine.
+- Services bind to loopback and are fronted by `tailscaled`.
+
+## Draft policy
+
+[`network/tailscale-policy.draft.hujson`](../../network/tailscale-policy.draft.hujson)
+is default-deny. Tailscale policy is allow-only, so "deny" means no grant
+matches.
+
+| Change | Addresses |
+|---|---|
+| Wildcard replaced by `autogroup:member` to `*`. People reach everything; tagged nodes reach only what is listed. | A1, A2, A5 |
+| `tag:ci`, `tag:server`, `tag:jumpbox`, `tag:devhost` get no outbound grants. | A1, S6 |
+| The `acls` rule moves into `grants`. | S3 |
+| An SSH rule for `tag:jumpbox` and `tag:devhost`. | A4, S6 |
+| New `tag:jumpbox` for seapickle; `tag:devhost` for kenny-chen. | S5, S6 |
+| `autoApprovers.services` for `tag:server`. | V3 |
+| A `tests` block asserting each tag's allowed and denied destinations, including `svc:` names. | S2 |
+
+Not in the draft, because they are console or key actions and not policy:
+revoking the untagged keys (A3), removing the dead MacBook Pro (H1), tagging
+the seven untagged services (V1), deleting the orphaned dev services (V2), and
+adding expiry webhooks (H6).
+
+### Rollout
+
+1. `revoke-untagged-keys`: revoke the two untagged reusable keys. Independent of everything else.
+2. `policy-in-git`: commit the live policy as-is, so the diff to the draft is reviewable. Git is a copy at this point, not the source of truth.
+3. `flow-inventory`: record what tagged nodes actually connect to (see below).
+4. `tag-services`: tag the seven untagged services `tag:server`, so the auto-approver covers them.
+5. `tag-stragglers`: tag kenny-chen first and disable its key expiry, then seapickle. seapickle's retag cannot be undone remotely.
+6. `apply-default-deny`: save the draft with its tests in the console, then run the post-apply checks. Console revert is the rollback.
+7. `gitops-cutover`: once it has held, apply from git with `gitops-pusher` and a `policy_file` client, and turn on "prevent edits in the admin console".
+8. `cleanup`: dead device, orphaned services, docs drift.
+
+## Checking the assumptions
+
+The draft rests on assumptions about Tailscale's behavior and about what this
+tailnet's nodes actually do. Three kinds of check, which can run in parallel.
+
+### Already checked
+
+Run 2026-11-11 against `POST /api/v2/tailnet/-/acl/validate`, which evaluates
+a candidate policy and its tests without applying it. It works with the
+existing `all:read` client.
+
+| Claim | Result |
+|---|---|
+| The draft parses and all its tests pass. | Pass. |
+| The validator really runs tests. | Confirmed with a negative control: a test asserting `tag:ci` can reach `tag:server:443` came back `want: Accept, got: Drop`. |
+| `svc:<name>:443` works as a test destination. | Confirmed, with its own negative control. |
+| A service is a separate destination from its host. | Confirmed: with `tag:jumpbox` granted `*` on `tag:server`, `tag:server:22` was accepted and `svc:brineworks:443` was still denied. |
+| `dst: ["*"]` covers services. | Confirmed. |
+| `svc:<name>` works as a grant destination, scoped to one service. | Confirmed: granted `svc:brineworks`, `svc:bugsink` stayed denied. |
+| Under the draft, the owner still reaches everything (`exp-owner-tests`). | Pass. With the owner login as `src`, accepted: `tag:server:22`, `tag:ci:443`, `tag:ci:9000`, `tag:jumpbox:22`, `tag:devhost:22`, `tag:thicket-second-brain:443`, and `svc:brineworks`, `svc:openclaw`, `svc:taskchampion`, `svc:bugsink` on 443. |
+| A test `src` can be an autogroup. | No. `autogroup:member` is rejected with `unknown user or host`. A test source has to be a login or a tag, so the owner test lives in the console copy only. |
+| The draft's deny tests describe real exposure today (`exp-live-vs-draft`). | Confirmed. The live policy fails all 16 deny assertions: every one came back `want: Drop, got: Accept`. That includes `tag:ci` to `tag:server:22`, `svc:brineworks:443` and `svc:openclaw:443`, and `tag:ci-agent` to `tag:server:22`. |
+
+### Docs
+
+Read 2026-11-11 from tailscale.com docs, the API spec and the client source.
+"Unclear" means the docs do not say, so it stays an experiment.
+
+| Slug | Verdict | What it means here |
+|---|---|---|
+| `docs-funnel-ingress` | Unclear | The Funnel docs list the `funnel` nodeAttr as the only policy requirement and never mention grants. The client accepts ingress from peers holding an ingress capability, which points to no grant being needed. Not documented, so it is the first post-apply check. |
+| `docs-member-scope` | Settled by experiment | The docs do not say whether the owner counts as a member. The owner-login test above passed with the member grant as the only matching rule, so it does. `*` covers tailnet addresses and approved subnet routes, not `autogroup:internet`; no node here is an exit node, so nothing changes. |
+| `docs-autoapprove-services` | Settled | A `tag:` key matches only services carrying that tag. The draft's entry covers three of ten services until the other seven are tagged. A named service is `"svc:<name>": ["tag:server"]`. |
+| `docs-ssh-tagged-dst` | Settled | `check` mode with a user source and tagged destination is the docs' own example. The node must run `tailscale set --ssh`. SSH needs both the `ssh` rule and network access on port 22. Running `tailscale set --ssh` hangs existing SSH sessions to the node's tailnet address. |
+| `docs-retag-in-place` | Settled, with a catch | An admin can tag a user-owned node from the console with no re-auth. It removes the user identity. Key expiry does not change on that path, so kenny-chen needs expiry disabled by hand. Removing all tags needs a re-auth on the node itself, so tagging seapickle cannot be undone remotely. |
+| `docs-test-src` | Settled | A test source is a login, group, tag or host. Autogroups are not supported (open feature request, tailscale/tailscale#4416). `svc:<name>:<port>` is a documented destination. One `tests` section covers both `acls` and `grants`. |
+| `docs-service-host-grants` | Partly | A service host must be a tagged node. Only the client-to-`svc:` grant is documented; nothing says the host needs one. Nothing covers a host reaching its own service by hostname. Services on picklelab use loopback, per the config sweep. |
+| `docs-gitops` | Settled | Validating needs `policy_file:read`; applying needs `policy_file`. `gitops-pusher` (`go install tailscale.com/cmd/gitops-pusher@latest`) runs `test` and `apply` from any CI and sends `If-Match` itself; pass `--github-syntax=false` outside GitHub Actions. "Prevent edits in the admin console" is a soft lock that admins can override. |
+
+Two things change the rollout:
+
+- **Console revert goes away under GitOps.** The console can revert the policy
+  to an earlier version (history kept 90 days), but not once GitOps is on. So
+  `apply-default-deny` happens by hand in the console first, where one click
+  undoes it, and git becomes the source of truth after it has held.
+- **seapickle's retag is one-way from here.** Rehearse on kenny-chen, confirm
+  the `tag:jumpbox` SSH rule and port 22 work, and only then tag seapickle.
+
+### Experiments
+
+| Slug | Experiment | Needs |
+|---|---|---|
+| `exp-flow-inventory` | On picklelab, the woodpecker sidecar and the thicket nodes, log outbound connections on the tailnet interface for a few days. Anything not in the draft's grants is a flow that would break. Network flow logs are off, so this is done on the nodes. | SSH to each node. |
+| `exp-config-sweep` | Grep compose files, units and `.env.template` for tailnet hostnames and `100.x` addresses used node-to-node. First pass found only Woodpecker's own hostname. | Read-only. |
+| `exp-retag-kenny` | Tag kenny-chen `tag:devhost` from the console and confirm SSH still works through the new rule. Rehearsal for seapickle. | Console change, reversible. |
+| `exp-apply-window` | Apply the draft, then: push a commit and confirm a pipeline starts (Funnel and the agent grant), load each service from the laptop and phone, SSH to picklelab and seapickle, confirm the thicket bridge still answers. Revert from the console's policy history if anything fails. | Josh present. |
+
+## For the tailscale skill
+
+Things this review turned up that the `tailscale-cli` skill does not say yet.
+Wording for the public plugin should stay generic, with no names from this
+tailnet.
+
+| Capture | Detail |
+|---|---|
+| The validate endpoint | `POST /tailnet/-/acl/validate` with the candidate policy as the body checks syntax and runs `tests` without applying. A read-only client can call it. |
+| Validate returns 200 on failure | The HTTP status is 200 either way. `{}` is a pass; a `message` and `data` body is a failure. Check the body. |
+| Use a negative control | Flip one test to an assertion that must fail and confirm the failure shows up, before trusting a clean pass. |
+| Test sources | A test `src` must be a login or a tag. An autogroup is rejected with `unknown user or host`, and that one bad entry makes every test in the file report the error. |
+| Measure exposure before changing anything | Validate the live policy with deny tests added. Each `want: Drop, got: Accept` is a path the current policy leaves open, with no change made. |
+| Services are their own destination | A grant to the host's tag does not open the services it hosts, and a deny test on the host's tag says nothing about them. `*` does cover services. |
+| `svc:<name>` in grants and tests | Works as a grant `dst` and as `svc:<name>:<port>` in a test. |
+| Read-only API beyond the policy | With an all-read client: `devices?fields=all`, `keys?all=true`, `vip-services`, `settings`, `dns/*`, `webhooks`. The log-stream config returns 403. |
+| Auth key caps | In `keys`, a key whose `capabilities.devices.create` has no `tags` joins nodes as the creating user. Reusable plus untagged plus device approval off is a join ticket. |
+| Orphaned services | Compare `vip-services` with the service addresses in each host's routes; a defined service that no host advertises is dead config. |
+| Auto-approving services | In `autoApprovers.services`, a `tag:` key matches services carrying that tag, not services hosted by nodes with it. Only the Services page documents this; the policy syntax reference has no `services` subsection. |
+| Tailscale SSH needs two rules | The `ssh` rule and network access on port 22. Under default-deny a correct `ssh` rule alone still fails. |
+| Tagging a user-owned node | Works from the console with no re-auth and removes the user identity. Key expiry is left as it was. Removing all tags needs a re-auth on the node, so it is one-way for a remote box. |
+| Funnel under default-deny | The docs name only the `funnel` nodeAttr. Whether ingress needs a grant is undocumented; verify after a policy change. |
+| Managing the policy from git | `gitops-pusher test|apply` works from any CI. `policy_file:read` validates, `policy_file` applies. Console revert is unavailable under GitOps. |
+| A review checklist | The finding groups above (wildcard, legacy `acls`, tests, tag use, key caps, service tags, stale devices, version spread) work as a repeatable audit, possibly its own skill. |
+| Correction | The skill's ACL reference says the OAuth client needs Policy File read. Note that validate works on the same client. |

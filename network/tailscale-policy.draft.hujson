@@ -1,0 +1,111 @@
+// DRAFT. Not applied. The live policy is still hand-edited in the admin console.
+//
+// Review and rollout plan: docs/plans/2026-11-11-tailnet-policy-review.md
+// Backlog: taskwarrior 0b32e876-290b-4707-bbb7-2115b4607b00
+//
+// Shape: default-deny. Tailscale policy is allow-only, so "deny" means "no
+// grant matches". Everything a node needs has to be listed here.
+{
+	"tagOwners": {
+		// Roles.
+		"tag:server":   ["autogroup:admin"], // picklelab: hosts every svc:*
+		"tag:ci":       ["autogroup:admin"], // woodpecker sidecar, the one Funnel node
+		"tag:ci-agent": ["autogroup:admin"], // remote Woodpecker agents
+		"tag:devhost":  ["autogroup:admin"], // dev VMs from homelab/devhost/new.sh
+		"tag:jumpbox":  ["autogroup:admin"], // seapickle: inbound SSH only
+
+		// thicket: one tag per side of a single connection.
+		"tag:thicket-second-brain": ["autogroup:admin"],
+		"tag:thicket-bridge":       ["autogroup:admin"],
+	},
+
+	"nodeAttrs": [
+		// The only public ingress. Funnel config lives in
+		// homelab/services/woodpecker/funnel.json.
+		{"target": ["tag:ci"], "attr": ["funnel"]},
+	],
+
+	"grants": [
+		// People reach everything. Tagged nodes are not members, so this is
+		// not the old wildcard: it covers user-owned devices only.
+		{"src": ["autogroup:member"], "dst": ["*"], "ip": ["*"]},
+
+		// Remote Woodpecker agents dial the server's gRPC port.
+		{"src": ["tag:ci-agent"], "dst": ["tag:ci"], "ip": ["tcp:9000"]},
+
+		// thicket bridge calls the second-brain MCP endpoint.
+		{"src": ["tag:thicket-bridge"], "dst": ["tag:thicket-second-brain"], "ip": ["tcp:443"]},
+
+		// Deliberately absent:
+		//   tag:ci        -> anything. Internet-facing; it only answers.
+		//   tag:ci-agent  -> anything but tag:ci:9000. It runs repo code.
+		//   tag:server    -> anything. Services on picklelab talk over loopback.
+		//   tag:jumpbox   -> anything. You SSH in and work from its shell.
+		//   tag:devhost   -> anything. Add per-need grants when one shows up.
+	],
+
+	"ssh": [
+		// Your own devices, re-auth on connect.
+		{
+			"action": "check",
+			"src":    ["autogroup:member"],
+			"dst":    ["autogroup:self"],
+			"users":  ["autogroup:nonroot", "root"],
+		},
+		// Tagged nodes are not "self", so they need their own rule. The node
+		// must run `tailscale set --ssh`, and SSH also needs network access on
+		// port 22, which the member grant above provides.
+		{
+			"action": "check",
+			"src":    ["autogroup:member"],
+			"dst":    ["tag:jumpbox", "tag:devhost"],
+			"users":  ["autogroup:nonroot"],
+		},
+	],
+
+	"autoApprovers": {
+		// picklelab may host a service without a click in the console. A tag
+		// key matches only services that carry that tag, so each service has
+		// to be tagged tag:server for this to apply (3 of 10 were on 2026-11-11).
+		"services": {
+			"tag:server": ["tag:server"],
+		},
+	},
+
+	// Run on every save. A failing test blocks the save.
+	//
+	// A service is its own destination, separate from the node that hosts it:
+	// a grant to tag:server does not open svc:*, and a deny test on
+	// tag:server:443 says nothing about svc:*. Test both.
+	"tests": [
+		// The task's concrete case: CI must not be able to open a service socket.
+		{
+			"src":  "tag:ci",
+			"deny": ["tag:server:22", "svc:brineworks:443", "svc:openclaw:443", "tag:thicket-second-brain:443"],
+		},
+		{
+			"src":    "tag:ci-agent",
+			"accept": ["tag:ci:9000"],
+			"deny":   ["tag:ci:443", "tag:server:22", "svc:brineworks:443", "svc:openclaw:443"],
+		},
+		{
+			"src":    "tag:thicket-bridge",
+			"accept": ["tag:thicket-second-brain:443"],
+			"deny":   ["tag:thicket-second-brain:22", "svc:brineworks:443", "tag:ci:9000"],
+		},
+		{
+			"src":  "tag:server",
+			"deny": ["tag:ci:9000", "tag:thicket-second-brain:443"],
+		},
+		{
+			"src":  "tag:jumpbox",
+			"deny": ["tag:server:22", "svc:brineworks:443"],
+		},
+		{
+			"src":  "tag:devhost",
+			"deny": ["tag:server:22", "svc:brineworks:443", "tag:ci:9000"],
+		},
+		// Add in the console, with your login as src (kept out of this repo):
+		//   {"src": "<login>", "accept": ["tag:server:22", "tag:ci:443", "tag:jumpbox:22"]}
+	],
+}
