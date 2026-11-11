@@ -314,6 +314,10 @@ tailscale-policy-fetch:
 tailscale-policy-validate *FILES:
     uv run --with requests --with python-dotenv network/tailscale_policy.py validate {{FILES}}
 
+# Print a policy file with the owner's login filled in, ready for the admin console (pipe to pbcopy)
+tailscale-policy-render FILE="network/tailscale-policy.hujson":
+    @uv run --with requests --with python-dotenv network/tailscale_policy.py render {{FILE}}
+
 # Aladdin garage door: just garage auth | status | open | close
 garage *ARGS:
     uv run python garage/garage_cli.py {{ARGS}}

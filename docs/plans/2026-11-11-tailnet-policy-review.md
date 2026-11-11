@@ -291,7 +291,7 @@ Surveyed 2026-11-11. Only items whose pages were opened are listed.
 | [gitops-acl-action](https://github.com/tailscale/gitops-acl-action) and `gitops-pusher` | Runs the policy's `tests` and applies it from CI. | Covers `gitops-cutover`. |
 | [tailscale-network-topology-mapper](https://github.com/SimplyMinimal/tailscale-network-topology-mapper) | Renders a policy as an interactive access map. Handles grants and legacy `acls`. | Overlaps the reachability grid. No `svc:` support seen. |
 | MCP servers ([HexSleeves](https://github.com/HexSleeves/tailscale-mcp), [r167](https://github.com/r167/tailscale-mcp)) | Devices, routes, status. One exposes a read-only `get_acl`. | No policy analysis. |
-| Admin console | Visual editor with a Tests tab, and a "preview rules" view of what a user can reach under a candidate policy. | A preview API endpoint was seen only in secondary sources. Unverified. |
+| Admin console | Visual editor with a Tests tab, and a "preview rules" view of what a user can reach under a candidate policy. | The preview is also an API: `POST /tailnet/-/acl/preview?type=user\|ipport&previewFor=<login or ip:port>` with a candidate policy as the body returns the matching rules and their line numbers (verified 2026-11-11). It explains a match; the `tests` and `sshTests` blocks are what assert one. |
 
 Not found anywhere: decorative-rule detection, measuring exposure by running
 deny tests against the live policy, a check for untagged reusable keys,

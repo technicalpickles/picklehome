@@ -1,0 +1,61 @@
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+
+from network import tailscale_policy as tp
+
+OWNER = "owner@example.com"
+REPO_NETWORK = Path(tp.__file__).parent
+
+
+def fake_session(validate_body=None, status=200):
+    s = MagicMock()
+    users = MagicMock()
+    users.json.return_value = {"users": [{"loginName": OWNER, "role": "owner"},
+                                         {"loginName": "other@example.com", "role": "member"}]}
+    s.get.return_value = users
+    resp = MagicMock(ok=status < 400, status_code=status)
+    resp.json.return_value = {} if validate_body is None else validate_body
+    s.post.return_value = resp
+    return s
+
+
+def test_placeholder_round_trips():
+    text = '{"sshTests": [{"src": "owner@example.com"}]}'
+    in_git = tp.to_git(text, OWNER)
+    assert OWNER not in in_git
+    assert tp.OWNER_PLACEHOLDER in in_git
+    assert tp.to_console(in_git, OWNER) == text
+
+
+def test_owner_login_requires_exactly_one_owner():
+    s = MagicMock()
+    s.get.return_value.json.return_value = {"users": [{"loginName": "a@x", "role": "member"}]}
+    with pytest.raises(RuntimeError, match="exactly one tailnet owner"):
+        tp.owner_login(s)
+
+
+def test_validate_sends_real_login_and_passes_on_empty_body(tmp_path, capsys):
+    f = tmp_path / "p.hujson"
+    f.write_text('{"src": "OWNER_LOGIN"}')
+    s = fake_session()
+    assert tp.validate(s, [f]) == 0
+    assert s.post.call_args.kwargs["data"] == b'{"src": "owner@example.com"}'
+    assert "PASS" in capsys.readouterr().out
+
+
+def test_validate_fails_on_http_200_with_report_and_hides_login(tmp_path, capsys):
+    f = tmp_path / "p.hujson"
+    f.write_text("{}")
+    s = fake_session({"message": "test(s) failed", "data": [{"user": OWNER}]})
+    assert tp.validate(s, [f]) == 1
+    out = capsys.readouterr().out
+    assert "FAIL" in out
+    assert OWNER not in out
+
+
+def test_committed_policies_carry_no_login():
+    for name in ("tailscale-policy.hujson", "tailscale-policy.draft.hujson"):
+        text = (REPO_NETWORK / name).read_text()
+        assert "@" not in text.replace("alice@example.com", "").replace("bob@example.com", ""), name
