@@ -36,9 +36,9 @@ Six tags, two scoped rules, no enforcement. It is a flat network with labels.
 | A2 | `woodpecker-agent` (`tag:ci-agent`) has the same flat access. | It executes repo code. |
 | A3 | Two reusable auth keys carry no tags ("thicket-second-brain dev", "thicket-bridge dev"). | A node joining with an untagged key joins as the owner. Device approval is off, so the key alone is enough. They expire 2026-12-10 and 2026-12-11. |
 | A4 | Tailscale SSH covers personal devices only. The single rule is member to `autogroup:self`, root included. | Tagged nodes are not "self", so every server is reached by plain sshd over the wildcard. |
+| A5 | The Woodpecker README says gRPC `:9000` is reachable "by tailnet members only". | True of Funnel (it is absent from `AllowFunnel`), but inside the tailnet every node can reach it. |
 | A6 | `impressed-hosting`, a production WordPress host that serves the public web, carries `tag:server`, the same tag as picklelab. | Today the wildcard lets it reach every node. Under a default-deny policy it would still inherit every `tag:server` grant and could be auto-approved to host any `tag:server` service. A public web host is the likeliest box here to be compromised, so it gets its own tag. |
 | A7 | Containers on picklelab reach the tailnet as picklelab. Measured: requests from the host, two ordinary containers and the Woodpecker sidecar's network namespace all arrived from picklelab's tailnet address. | The `tag:ci` identity limits who can connect in to Woodpecker, not what its containers connect out to. Whatever picklelab's tag may reach, the internet-facing Woodpecker server may reach. See ADR 0005. |
-| A5 | The Woodpecker README says gRPC `:9000` is reachable "by tailnet members only". | True of Funnel (it is absent from `AllowFunnel`), but inside the tailnet every node can reach it. |
 
 ### Structure
 
@@ -49,14 +49,14 @@ Six tags, two scoped rules, no enforcement. It is a flat network with labels.
 | S3 | `acls` and `grants` are both in use. | The legacy `acls` block sits at the bottom, after the commented tests, and is easy to miss. |
 | S4 | Tags mix two schemes: roles (`server`, `ci`, `ci-agent`, `devhost`) and one project's two instances (`thicket-second-brain`, `thicket-bridge`). | Not wrong, but a reader has to work out which kind each tag is. |
 | S5 | `tag:devhost` has no devices and no auth key. `homelab/devhost/new.sh` expects a key restricted to it. | Either the script has never been run for real or the key was revoked. |
-| S6 | `seapickle` and `kenny-chen` are untagged Linux nodes owned by the user. | By `network/tailscale_audit.py`'s own rules, seapickle is "expiry disabled but untagged" and kenny-chen is "unknown". Likely untagged so the `autogroup:self` SSH rule covers them. |
+| S6 | `seapickle` is an untagged Linux node owned by the user. `kenny-chen` is too, on purpose. | seapickle is "expiry disabled but untagged" by `network/tailscale_audit.py`'s own rules, and is untagged so the `autogroup:self` SSH rule covers it. kenny-chen is a VM on the laptop that runs operations the way the owner would, so it stays a person. The audit script calls it "unknown" and needs to learn that. |
 
 ### Services
 
 | # | Finding | Why it matters |
 |---|---|---|
 | V1 | Ten services, three tagged (`openclaw`, `openwebui`, `taskchampion` carry `tag:server`). | The other seven cannot be targeted by tag. |
-| V2 | `svc:brineworks-dev`, `svc:openclaw-dev` and `svc:openclaw-widgets-dev` are defined but nothing advertises them. | picklelab's routes cover the other seven. Only tagged nodes can host a service, and no other tagged node advertises any. |
+| V2 | `svc:brineworks-dev`, `svc:openclaw-dev` and `svc:openclaw-widgets-dev` are defined and nothing advertises them right now. | Withdrawn as a defect. They are the dev hosts' copies of the services (`HOMELAB_SERVICE_SUFFIX=-dev` in `homelab/hosts/dev-identity.env`), idle because no dev host is tagged and up. The first version of this review called them orphans and proposed deleting them. That was wrong. |
 | V3 | No `autoApprovers`. | Every new service is a manual approval in the console. |
 
 ### Hygiene
@@ -70,6 +70,8 @@ Six tags, two scoped rules, no enforcement. It is a flat network with labels.
 | H5 | The OAuth client is `all:read` and never expires. `.env.template` and the rotation runbook describe it as Policy File read plus a few extras. |
 | H6 | No webhooks. The 2026-09-17 key-expiry outage cost picklelab its tag, and nothing pushes a warning about the next expiry. |
 | H7 | `CLAUDE.md` and `README.md` call seapickle a subnet router. `homelab/seapickle/README.md` says it deliberately is not one, and the live device advertises no routes. |
+| H8 | Tailnet Lock is not enabled (found by tailsnitch, rated high). Left out of the proposal: it is separate from the policy and adds operational friction on a one-person tailnet. |
+| H9 | HTTPS certificates publish machine names to Certificate Transparency logs (found by tailsnitch). |
 
 ### What holds up
 
@@ -89,32 +91,60 @@ matches.
 | Change | Addresses |
 |---|---|
 | Wildcard replaced by `autogroup:member` to `*`. People reach everything; tagged nodes reach only what is listed. | A1, A2, A5 |
-| `tag:ci`, `tag:server`, `tag:jumpbox`, `tag:devhost` get no outbound grants. | A1, S6 |
+| `tag:ci`, `tag:webhost`, `tag:jumpbox`, `tag:devhost` and `tag:thicket-second-brain` get no outbound grants. | A1, S6 |
 | The `acls` rule moves into `grants`. | S3 |
-| An SSH rule for `tag:jumpbox` and `tag:devhost`. | A4, S6 |
-| New `tag:jumpbox` for seapickle; `tag:devhost` for kenny-chen. | S5, S6 |
+| An SSH rule for `tag:jumpbox`, `tag:devhost` and `tag:webhost`. | A4, S6 |
+| New `tag:jumpbox` for seapickle; `tag:devhost` for dev VMs made by `homelab/devhost/new.sh`. kenny-chen stays user-owned. | S5, S6 |
 | New `tag:webhost` for impressed-hosting, with no outbound grants. | A6 |
 | `tag:server` retired; picklelab becomes `tag:homelab`. Tags name trust zones (ADR 0005). | A6, A7 |
 | `tag:homelab` has a deny test for every other zone. | A7 |
-| `tag:server` may reach only its health-check targets (found by the flow inventory). | keeps `host-state` working |
-| `autoApprovers.services` for `tag:server`. | V3 |
-| A `tests` block asserting each tag's allowed and denied destinations, including `svc:` names. | S2 |
+| `tag:homelab` may reach only its health-check targets (found by the flow inventory). | keeps `host-state` working |
+| `autoApprovers.services`: `tag:homelab` for the production services, `tag:devhost` for the three `-dev` services. | V3 |
+| A generated `tests` block: every tag against every other zone and every service. 8 sources, 7 accept and 143 deny assertions. | S2 |
 
 Not in the draft, because they are console or key actions and not policy:
 revoking the untagged keys (A3), removing the dead MacBook Pro (H1), tagging
-the seven untagged services (V1), deleting the orphaned dev services (V2), and
-adding expiry webhooks (H6).
+the production services (V1), and adding expiry webhooks (H6).
+
+What the draft does not do: keep CI steps that run on picklelab away from the
+four health-checked services. See A7 and the open item below.
 
 ### Rollout
 
 1. `revoke-untagged-keys`: revoke the two untagged reusable keys. Independent of everything else.
 2. `policy-in-git`: commit the live policy as-is, so the diff to the draft is reviewable. Git is a copy at this point, not the source of truth.
-3. `flow-inventory`: record what tagged nodes actually connect to (see below).
-4. `tag-services`: define `tag:homelab` in the live policy. Add it to picklelab before removing `tag:server`, so the host is never untagged. Tag all ten services `tag:homelab`, so the auto-approver covers them.
-5. `tag-stragglers`: tag kenny-chen first and disable its key expiry, then seapickle. seapickle's retag cannot be undone remotely. Move impressed-hosting from `tag:server` to `tag:webhost`; swapping one tag for another works from the console. After that nothing carries `tag:server` and it leaves the policy.
-6. `apply-default-deny`: save the draft with its tests in the console, then run the post-apply checks. Console revert is the rollback.
-7. `gitops-cutover`: once it has held, apply from git with `gitops-pusher` and a `policy_file` client, and turn on "prevent edits in the admin console".
-8. `cleanup`: dead device, orphaned services, docs drift.
+3. `prep-live-policy`: add to the live policy, removing nothing: the new tags in `tagOwners` (`tag:homelab`, `tag:webhost`, `tag:jumpbox`), the SSH rule for tagged machines, and `autoApprovers`. The wildcard stays, so no access changes. Save it with an `sshTests` entry asserting the laptop reaches `tag:jumpbox` in check mode. **This must land before seapickle is tagged** (see below).
+4. `flow-inventory`: record what tagged nodes actually connect to, over a longer window than the first pass.
+5. `tag-services`: add `tag:homelab` to picklelab before removing `tag:server`, so the host is never untagged. Tag the seven production services `tag:homelab`. Leave the three `-dev` services to the dev hosts.
+6. `tag-stragglers`: move impressed-hosting from `tag:server` to `tag:webhost` (it uses plain sshd; swapping one tag for another works from the console). Tag seapickle last, only after step 3, and confirm `ssh seapickle` works straight afterwards. After this nothing carries `tag:server`.
+7. `apply-default-deny`: save the draft with its tests in the console, then run the post-apply checks. Console revert is the rollback.
+8. `gitops-cutover`: once it has held, apply from git with `gitops-pusher` and a `policy_file` client, and turn on "prevent edits in the admin console".
+9. `cleanup`: the dead device, the sidecar template in `homelab/services/README.md` that still advertises `tag:server`, and the docs drift in H7.
+
+**The seapickle lockout.** An earlier version of this rollout tagged seapickle
+before the new policy was applied. That would have locked it out:
+
+- seapickle is the only node running Tailscale SSH (`tailscale status --json`
+  shows SSH host keys for it alone).
+- Tailscale SSH takes over port 22 on the tailnet address, so sshd is no fallback.
+- The live policy's only SSH rule targets `autogroup:self`. A tagged node is
+  not "self".
+- Removing all tags needs a re-auth on the node, and the node is at another site.
+
+The validator shows the gap: the live policy plus a `tag:jumpbox` tag owner
+fails an `sshTests` assertion with `want: "check" got: "deny"`, and passes once
+the SSH rule is added. No other node can rehearse it, because no other node runs Tailscale SSH.
+
+### Decided: kenny-chen stays a person
+
+kenny-chen is a VM on the laptop. It is used for dev work, and it runs
+operations (deploys, SSH to picklelab) the way the owner would. A tag with no
+outbound grants would break that, so it stays user-owned and reaches what the
+owner reaches through the `autogroup:member` grant.
+
+It runs on the laptop's hardware, so it already shares the laptop's trust.
+If it moves off the laptop, or its work narrows to a known list, give it its
+own tag with named grants (ADR 0005).
 
 ### Open: CI steps and the health-check grants
 
@@ -132,6 +162,22 @@ that run on picklelab. Two ways to close it, neither decided:
 Whether rootless-Docker CI step containers also leave as picklelab was not
 measured. Inferred yes.
 
+Related, and also not settled:
+
+- **The remote CI agent may borrow the owner's identity.** `woodpecker-agent`
+  is a VM on the laptop. Once default-deny removes its routes to other nodes,
+  its traffic to tailnet addresses may leave through the laptop, which is a
+  person and reaches everything. Unproven. Check after applying, with one
+  request from inside that VM to a service.
+- **Two deploy scripts will warn.** `homelab/services/openclaw/deploy.sh` and
+  `homelab/services/nikke/deploy.sh` curl their own service URL from picklelab.
+  The draft denies both, so each deploy prints its "Tailscale endpoint" warning.
+  Non-fatal. Whether a host reaching its own service is policy-gated at all is
+  undocumented, so this may not happen.
+- **Fork pull requests.** `docs/plans/2026-06-18-woodpecker-ci-design.md` still
+  lists confirming that fork-PR pipelines need approval as an open item. With
+  A7, a pipeline an outsider can trigger runs with picklelab's identity.
+
 ## Checking the assumptions
 
 The draft rests on assumptions about Tailscale's behavior and about what this
@@ -143,6 +189,10 @@ Run 2026-11-11 against `POST /api/v2/tailnet/-/acl/validate`, which evaluates
 a candidate policy and its tests without applying it. It works with the
 existing `all:read` client.
 
+Rows that mention `tag:server` record runs against earlier drafts, before the
+tag was renamed `tag:homelab`. The current draft was re-validated after every
+change, and the last four rows are from the current draft.
+
 | Claim | Result |
 |---|---|
 | The draft parses and all its tests pass. | Pass. |
@@ -153,7 +203,16 @@ existing `all:read` client.
 | `svc:<name>` works as a grant destination, scoped to one service. | Confirmed: granted `svc:brineworks`, `svc:bugsink` stayed denied. |
 | Under the draft, the owner still reaches everything (`exp-owner-tests`). | Pass. With the owner login as `src`, accepted: `tag:server:22`, `tag:ci:443`, `tag:ci:9000`, `tag:jumpbox:22`, `tag:devhost:22`, `tag:thicket-second-brain:443`, and `svc:brineworks`, `svc:openclaw`, `svc:taskchampion`, `svc:bugsink` on 443. |
 | A test `src` can be an autogroup. | No. `autogroup:member` is rejected with `unknown user or host`. A test source has to be a login or a tag, so the owner test lives in the console copy only. |
-| The draft's deny tests describe real exposure today (`exp-live-vs-draft`). | Confirmed. The live policy fails all 16 deny assertions: every one came back `want: Drop, got: Accept`. That includes `tag:ci` to `tag:server:22`, `svc:brineworks:443` and `svc:openclaw:443`, and `tag:ci-agent` to `tag:server:22`. |
+| The draft's deny tests describe real exposure today (`exp-live-vs-draft`). | Confirmed, and re-run against the current draft: the live policy violates all 143 deny assertions, every one `want: Drop, got: Accept`. An earlier draft had 16 and all 16 failed. |
+| The tests catch a widened grant. | Confirmed with four controls: `tag:thicket-second-brain` to `*` (19 violations), `tag:ci` to `svc:nikke`, `tag:webhost` to picklelab's SSH, and `tag:homelab` to `svc:openclaw-dev` (one each). An independent review had shown the earlier, sampled tests let all of these through. |
+| The tests catch a removed grant. | Confirmed: dropping the `svc:taskchampion` health grant fails its accept assertion. |
+| The SSH rule is what keeps a tagged jump box reachable. | Confirmed with `sshTests`: without the rule, `want: "check" got: "deny"`. With it, pass. |
+
+What the tests cannot show. They are symbolic over tags, so a pass says
+nothing about a machine that has not been retagged. Four of the eight test
+sources (`tag:homelab`, `tag:webhost`, `tag:jumpbox`, `tag:devhost`) are on no
+device yet. Until seapickle is tagged it counts as a person and reaches
+everything, with every test green.
 
 ### Flow inventory, first pass
 
@@ -169,14 +228,15 @@ node's `tailscaled` last started.
 | kenny-chen | none | Nothing to allow. |
 | the laptop | picklelab, `impressed-hosting` | People reach everything. |
 
-The draft now carries two grants for the health checks, `tag:server` to
-`tag:ci` on 443 and `tag:server` to the four checked services on 443, with
+The draft now carries two grants for the health checks, `tag:homelab` to
+`tag:ci` on 443 and `tag:homelab` to the four checked services on 443, with
 tests for both. It still validates.
 
 Limits of this pass:
 
-- **Short window.** Every `tailscaled` restarted 2026-11-10, so the counters
-  cover about 28 hours. A weekly job would not show. Repeat before applying.
+- **Short window.** picklelab's `tailscaled` restarted 2026-11-10, so its
+  counters cover about 28 hours. The woodpecker sidecar started 2026-11-11
+  00:33 UTC, about 17 hours. A weekly job would not show. Repeat before applying.
 - **Pairs, not ports or direction.** The health check was identified from the
   repo, not from the counters.
 - **The thicket nodes have no CLI.** They are tsnet processes
@@ -196,7 +256,7 @@ Read 2026-11-11 from tailscale.com docs, the API spec and the client source.
 |---|---|---|
 | `docs-funnel-ingress` | Unclear | The Funnel docs list the `funnel` nodeAttr as the only policy requirement and never mention grants. The client accepts ingress from peers holding an ingress capability, which points to no grant being needed. Not documented, so it is the first post-apply check. |
 | `docs-member-scope` | Settled by experiment | The docs do not say whether the owner counts as a member. The owner-login test above passed with the member grant as the only matching rule, so it does. `*` covers tailnet addresses and approved subnet routes, not `autogroup:internet`; no node here is an exit node, so nothing changes. |
-| `docs-autoapprove-services` | Settled | A `tag:` key matches only services carrying that tag. The draft's entry covers three of ten services until the other seven are tagged. A named service is `"svc:<name>": ["tag:server"]`. |
+| `docs-autoapprove-services` | Settled | A `tag:` key matches only services carrying that tag. No service carries `tag:homelab` yet (three carry `tag:server`), so the production services need tagging before that entry does anything. A named service is `"svc:<name>": ["tag:devhost"]`, which is how the draft covers the `-dev` services. |
 | `docs-ssh-tagged-dst` | Settled | `check` mode with a user source and tagged destination is the docs' own example. The node must run `tailscale set --ssh`. SSH needs both the `ssh` rule and network access on port 22. Running `tailscale set --ssh` hangs existing SSH sessions to the node's tailnet address. |
 | `docs-retag-in-place` | Settled, with a catch | An admin can tag a user-owned node from the console with no re-auth. It removes the user identity. Key expiry does not change on that path, so kenny-chen needs expiry disabled by hand. Removing all tags needs a re-auth on the node itself, so tagging seapickle cannot be undone remotely. |
 | `docs-test-src` | Settled | A test source is a login, group, tag or host. Autogroups are not supported (open feature request, tailscale/tailscale#4416). `svc:<name>:<port>` is a documented destination. One `tests` section covers both `acls` and `grants`. |
@@ -209,8 +269,8 @@ Two things change the rollout:
   to an earlier version (history kept 90 days), but not once GitOps is on. So
   `apply-default-deny` happens by hand in the console first, where one click
   undoes it, and git becomes the source of truth after it has held.
-- **seapickle's retag is one-way from here.** Rehearse on kenny-chen, confirm
-  the `tag:jumpbox` SSH rule and port 22 work, and only then tag seapickle.
+- **seapickle's retag is one-way from here**, and it is the one node that
+  depends on the new SSH rule. The rule goes live first (`prep-live-policy`).
 
 ### Experiments
 
@@ -218,7 +278,6 @@ Two things change the rollout:
 |---|---|---|
 | `exp-flow-inventory` | First pass done (above). Repeat the counter snapshot after a few more days of uptime. Original plan: on picklelab, the woodpecker sidecar and the thicket nodes, log outbound connections on the tailnet interface for a few days. Anything not in the draft's grants is a flow that would break. Network flow logs are off, so this is done on the nodes. | SSH to each node. |
 | `exp-config-sweep` | Grep compose files, units and `.env.template` for tailnet hostnames and `100.x` addresses used node-to-node. First pass found only Woodpecker's own hostname. | Read-only. |
-| `exp-retag-kenny` | Tag kenny-chen `tag:devhost` from the console and confirm SSH still works through the new rule. Rehearsal for seapickle. | Console change, reversible. |
 | `exp-apply-window` | Apply the draft, then: push a commit and confirm a pipeline starts (Funnel and the agent grant), load each service from the laptop and phone, SSH to picklelab and seapickle, confirm the thicket bridge still answers. Revert from the console's policy history if anything fails. | Josh present. |
 
 ## Prior art
@@ -249,11 +308,10 @@ Built from source at commit `6067943` after reading it, and run read-only on
 | Agrees with this review | Funnel on `tag:ci`, no tests, every tag reaching every device (ACL-011, which also notes which tags a reusable key can assign), reusable keys, the stale MacBook Pro, outdated clients, device approval off, no webhooks, seapickle's disabled expiry. |
 | Found what this review missed | Tailnet Lock is not enabled (DEV-010, high). HTTPS certificates publish machine names to Certificate Transparency logs (NET-004). Device key expiry is 180 days. CI auth keys are reusable but not ephemeral (AUTH-004). |
 | False negative | ACL-001, its critical "default allow all" check, passed. The wildcard loop in `pkg/auditor/acl.go` walks the legacy `acls` rules only and never looks at `grants`, where this policy's wildcard lives. ACL-011 catches the effect for tags. |
-| Missed | ACL-009 passed although `acls` and `grants` are both present. Nothing on services: the untagged and orphaned ones went unnoticed. |
+| Missed | ACL-009 passed although `acls` and `grants` are both present. Nothing on services: the untagged ones went unnoticed. |
 | Disagrees on purpose | DEV-001 rates tagged devices with key expiry disabled as high. That is this tailnet's convention, per `network/tailscale_audit.py`. |
 
-New findings to carry into the list above: Tailnet Lock (H8) and machine names
-in CT logs (H9).
+Tailnet Lock and the CT-log names are H8 and H9 in the hygiene table above.
 
 ## For the tailscale skill
 
@@ -272,7 +330,7 @@ tailnet.
 | `svc:<name>` in grants and tests | Works as a grant `dst` and as `svc:<name>:<port>` in a test. |
 | Read-only API beyond the policy | With an all-read client: `devices?fields=all`, `keys?all=true`, `vip-services`, `settings`, `dns/*`, `webhooks`. The log-stream config returns 403. |
 | Auth key caps | In `keys`, a key whose `capabilities.devices.create` has no `tags` joins nodes as the creating user. Reusable plus untagged plus device approval off is a join ticket. |
-| Orphaned services | Compare `vip-services` with the service addresses in each host's routes; a defined service that no host advertises is dead config. |
+| Orphaned services | Compare `vip-services` with the service addresses in each host's routes; a defined service that no host advertises may be dead config, or a service whose host is down. This review got that wrong once: check who is meant to host it before deleting. |
 | Auto-approving services | In `autoApprovers.services`, a `tag:` key matches services carrying that tag, not services hosted by nodes with it. Only the Services page documents this; the policy syntax reference has no `services` subsection. |
 | Tailscale SSH needs two rules | The `ssh` rule and network access on port 22. Under default-deny a correct `ssh` rule alone still fails. |
 | Tagging a user-owned node | Works from the console with no re-auth and removes the user identity. Key expiry is left as it was. Removing all tags needs a re-auth on the node, so it is one-way for a remote box. |
