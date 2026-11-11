@@ -36,6 +36,7 @@ Six tags, two scoped rules, no enforcement. It is a flat network with labels.
 | A2 | `woodpecker-agent` (`tag:ci-agent`) has the same flat access. | It executes repo code. |
 | A3 | Two reusable auth keys carry no tags ("thicket-second-brain dev", "thicket-bridge dev"). | A node joining with an untagged key joins as the owner. Device approval is off, so the key alone is enough. They expire 2026-12-10 and 2026-12-11. |
 | A4 | Tailscale SSH covers personal devices only. The single rule is member to `autogroup:self`, root included. | Tagged nodes are not "self", so every server is reached by plain sshd over the wildcard. |
+| A6 | `impressed-hosting`, a production WordPress host that serves the public web, carries `tag:server`, the same tag as picklelab. | Today the wildcard lets it reach every node. Under a default-deny policy it would still inherit every `tag:server` grant and could be auto-approved to host any `tag:server` service. A public web host is the likeliest box here to be compromised, so it gets its own tag. |
 | A5 | The Woodpecker README says gRPC `:9000` is reachable "by tailnet members only". | True of Funnel (it is absent from `AllowFunnel`), but inside the tailnet every node can reach it. |
 
 ### Structure
@@ -91,6 +92,8 @@ matches.
 | The `acls` rule moves into `grants`. | S3 |
 | An SSH rule for `tag:jumpbox` and `tag:devhost`. | A4, S6 |
 | New `tag:jumpbox` for seapickle; `tag:devhost` for kenny-chen. | S5, S6 |
+| New `tag:webhost` for impressed-hosting, with no outbound grants. | A6 |
+| `tag:server` may reach only its health-check targets (found by the flow inventory). | keeps `host-state` working |
 | `autoApprovers.services` for `tag:server`. | V3 |
 | A `tests` block asserting each tag's allowed and denied destinations, including `svc:` names. | S2 |
 
@@ -105,7 +108,7 @@ adding expiry webhooks (H6).
 2. `policy-in-git`: commit the live policy as-is, so the diff to the draft is reviewable. Git is a copy at this point, not the source of truth.
 3. `flow-inventory`: record what tagged nodes actually connect to (see below).
 4. `tag-services`: tag the seven untagged services `tag:server`, so the auto-approver covers them.
-5. `tag-stragglers`: tag kenny-chen first and disable its key expiry, then seapickle. seapickle's retag cannot be undone remotely.
+5. `tag-stragglers`: tag kenny-chen first and disable its key expiry, then seapickle. seapickle's retag cannot be undone remotely. Move impressed-hosting from `tag:server` to `tag:webhost`; swapping one tag for another works from the console.
 6. `apply-default-deny`: save the draft with its tests in the console, then run the post-apply checks. Console revert is the rollback.
 7. `gitops-cutover`: once it has held, apply from git with `gitops-pusher` and a `policy_file` client, and turn on "prevent edits in the admin console".
 8. `cleanup`: dead device, orphaned services, docs drift.
@@ -132,6 +135,38 @@ existing `all:read` client.
 | Under the draft, the owner still reaches everything (`exp-owner-tests`). | Pass. With the owner login as `src`, accepted: `tag:server:22`, `tag:ci:443`, `tag:ci:9000`, `tag:jumpbox:22`, `tag:devhost:22`, `tag:thicket-second-brain:443`, and `svc:brineworks`, `svc:openclaw`, `svc:taskchampion`, `svc:bugsink` on 443. |
 | A test `src` can be an autogroup. | No. `autogroup:member` is rejected with `unknown user or host`. A test source has to be a login or a tag, so the owner test lives in the console copy only. |
 | The draft's deny tests describe real exposure today (`exp-live-vs-draft`). | Confirmed. The live policy fails all 16 deny assertions: every one came back `want: Drop, got: Accept`. That includes `tag:ci` to `tag:server:22`, `svc:brineworks:443` and `svc:openclaw:443`, and `tag:ci-agent` to `tag:server:22`. |
+
+### Flow inventory, first pass
+
+Run 2026-11-11, read-only: per-peer byte counters from `tailscale status --json`
+on each node that has a CLI. A pair with zero bytes has not talked since that
+node's `tailscaled` last started.
+
+| Node | Peers with traffic | Verdict |
+|---|---|---|
+| picklelab (`tag:server`) | the laptop, and `woodpecker` (`tag:ci`) | **Undocumented flow.** The `host-state` timer curls `woodpecker…/healthz` and four service health URLs every 5 minutes (`homelab/services/host-state/sites.conf`). The draft would have broken it. |
+| woodpecker sidecar (`tag:ci`) | picklelab, `woodpecker-agent` | Same health check seen from the other side, plus the expected agent connection. |
+| woodpecker-agent (`tag:ci-agent`) | `woodpecker` only | As drafted. |
+| kenny-chen | none | Nothing to allow. |
+| the laptop | picklelab, `impressed-hosting` | People reach everything. |
+
+The draft now carries two grants for the health checks, `tag:server` to
+`tag:ci` on 443 and `tag:server` to the four checked services on 443, with
+tests for both. It still validates.
+
+Limits of this pass:
+
+- **Short window.** Every `tailscaled` restarted 2026-11-10, so the counters
+  cover about 28 hours. A weekly job would not show. Repeat before applying.
+- **Pairs, not ports or direction.** The health check was identified from the
+  repo, not from the counters.
+- **The thicket nodes have no CLI.** They are tsnet processes
+  (`thicket-netd`). No other node shows traffic with either, so the only
+  unobserved pair is the bridge and second-brain themselves.
+
+New since the review started: a twelfth device, `impressed-hosting`, joined at
+17:10 UTC with `tag:server`. It is a production box running WordPress hosting.
+See A6: it should not share picklelab's tag.
 
 ### Docs
 
@@ -162,7 +197,7 @@ Two things change the rollout:
 
 | Slug | Experiment | Needs |
 |---|---|---|
-| `exp-flow-inventory` | On picklelab, the woodpecker sidecar and the thicket nodes, log outbound connections on the tailnet interface for a few days. Anything not in the draft's grants is a flow that would break. Network flow logs are off, so this is done on the nodes. | SSH to each node. |
+| `exp-flow-inventory` | First pass done (above). Repeat the counter snapshot after a few more days of uptime. Original plan: on picklelab, the woodpecker sidecar and the thicket nodes, log outbound connections on the tailnet interface for a few days. Anything not in the draft's grants is a flow that would break. Network flow logs are off, so this is done on the nodes. | SSH to each node. |
 | `exp-config-sweep` | Grep compose files, units and `.env.template` for tailnet hostnames and `100.x` addresses used node-to-node. First pass found only Woodpecker's own hostname. | Read-only. |
 | `exp-retag-kenny` | Tag kenny-chen `tag:devhost` from the console and confirm SSH still works through the new rule. Rehearsal for seapickle. | Console change, reversible. |
 | `exp-apply-window` | Apply the draft, then: push a commit and confirm a pipeline starts (Funnel and the agent grant), load each service from the laptop and phone, SSH to picklelab and seapickle, confirm the thicket bridge still answers. Revert from the console's policy history if anything fails. | Josh present. |

@@ -13,6 +13,7 @@
 		"tag:ci-agent": ["autogroup:admin"], // remote Woodpecker agents
 		"tag:devhost":  ["autogroup:admin"], // dev VMs from homelab/devhost/new.sh
 		"tag:jumpbox":  ["autogroup:admin"], // seapickle: inbound SSH only
+		"tag:webhost":  ["autogroup:admin"], // impressed-hosting: public WordPress hosting
 
 		// thicket: one tag per side of a single connection.
 		"tag:thicket-second-brain": ["autogroup:admin"],
@@ -36,12 +37,20 @@
 		// thicket bridge calls the second-brain MCP endpoint.
 		{"src": ["tag:thicket-bridge"], "dst": ["tag:thicket-second-brain"], "ip": ["tcp:443"]},
 
+		// picklelab's host-state timer curls each service's health URL and
+		// Woodpecker's /healthz every 5 minutes (homelab/services/host-state/sites.conf).
+		// Found by the 2026-11-11 flow inventory; without these the checks go CRITICAL.
+		{"src": ["tag:server"], "dst": ["tag:ci"], "ip": ["tcp:443"]},
+		{"src": ["tag:server"], "dst": ["svc:brineworks", "svc:taskchampion", "svc:bugsink", "svc:openwebui"], "ip": ["tcp:443"]},
+
 		// Deliberately absent:
 		//   tag:ci        -> anything. Internet-facing; it only answers.
 		//   tag:ci-agent  -> anything but tag:ci:9000. It runs repo code.
-		//   tag:server    -> anything. Services on picklelab talk over loopback.
+		//   tag:server    -> anything but the health checks above.
 		//   tag:jumpbox   -> anything. You SSH in and work from its shell.
 		//   tag:devhost   -> anything. Add per-need grants when one shows up.
+		//   tag:webhost   -> anything. It serves the public web, so it gets its
+		//                    own tag and none of tag:server's grants.
 	],
 
 	"ssh": [
@@ -58,7 +67,7 @@
 		{
 			"action": "check",
 			"src":    ["autogroup:member"],
-			"dst":    ["tag:jumpbox", "tag:devhost"],
+			"dst":    ["tag:jumpbox", "tag:devhost", "tag:webhost"],
 			"users":  ["autogroup:nonroot"],
 		},
 	],
@@ -94,8 +103,9 @@
 			"deny":   ["tag:thicket-second-brain:22", "svc:brineworks:443", "tag:ci:9000"],
 		},
 		{
-			"src":  "tag:server",
-			"deny": ["tag:ci:9000", "tag:thicket-second-brain:443"],
+			"src":    "tag:server",
+			"accept": ["tag:ci:443", "svc:brineworks:443", "svc:bugsink:443"],
+			"deny":   ["tag:ci:9000", "svc:openclaw:443", "tag:thicket-second-brain:443"],
 		},
 		{
 			"src":  "tag:jumpbox",
@@ -104,6 +114,10 @@
 		{
 			"src":  "tag:devhost",
 			"deny": ["tag:server:22", "svc:brineworks:443", "tag:ci:9000"],
+		},
+		{
+			"src":  "tag:webhost",
+			"deny": ["tag:server:22", "svc:brineworks:443", "svc:openclaw:443", "tag:ci:443", "tag:jumpbox:22"],
 		},
 		// Add in the console, with your login as src (kept out of this repo):
 		//   {"src": "<login>", "accept": ["tag:server:22", "tag:ci:443", "tag:jumpbox:22"]}
