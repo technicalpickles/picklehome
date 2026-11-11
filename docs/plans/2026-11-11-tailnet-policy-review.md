@@ -37,6 +37,7 @@ Six tags, two scoped rules, no enforcement. It is a flat network with labels.
 | A3 | Two reusable auth keys carry no tags ("thicket-second-brain dev", "thicket-bridge dev"). | A node joining with an untagged key joins as the owner. Device approval is off, so the key alone is enough. They expire 2026-12-10 and 2026-12-11. |
 | A4 | Tailscale SSH covers personal devices only. The single rule is member to `autogroup:self`, root included. | Tagged nodes are not "self", so every server is reached by plain sshd over the wildcard. |
 | A6 | `impressed-hosting`, a production WordPress host that serves the public web, carries `tag:server`, the same tag as picklelab. | Today the wildcard lets it reach every node. Under a default-deny policy it would still inherit every `tag:server` grant and could be auto-approved to host any `tag:server` service. A public web host is the likeliest box here to be compromised, so it gets its own tag. |
+| A7 | Containers on picklelab reach the tailnet as picklelab. Measured: requests from the host, two ordinary containers and the Woodpecker sidecar's network namespace all arrived from picklelab's tailnet address. | The `tag:ci` identity limits who can connect in to Woodpecker, not what its containers connect out to. Whatever picklelab's tag may reach, the internet-facing Woodpecker server may reach. See ADR 0005. |
 | A5 | The Woodpecker README says gRPC `:9000` is reachable "by tailnet members only". | True of Funnel (it is absent from `AllowFunnel`), but inside the tailnet every node can reach it. |
 
 ### Structure
@@ -93,6 +94,8 @@ matches.
 | An SSH rule for `tag:jumpbox` and `tag:devhost`. | A4, S6 |
 | New `tag:jumpbox` for seapickle; `tag:devhost` for kenny-chen. | S5, S6 |
 | New `tag:webhost` for impressed-hosting, with no outbound grants. | A6 |
+| `tag:server` retired; picklelab becomes `tag:homelab`. Tags name trust zones (ADR 0005). | A6, A7 |
+| `tag:homelab` has a deny test for every other zone. | A7 |
 | `tag:server` may reach only its health-check targets (found by the flow inventory). | keeps `host-state` working |
 | `autoApprovers.services` for `tag:server`. | V3 |
 | A `tests` block asserting each tag's allowed and denied destinations, including `svc:` names. | S2 |
@@ -107,11 +110,27 @@ adding expiry webhooks (H6).
 1. `revoke-untagged-keys`: revoke the two untagged reusable keys. Independent of everything else.
 2. `policy-in-git`: commit the live policy as-is, so the diff to the draft is reviewable. Git is a copy at this point, not the source of truth.
 3. `flow-inventory`: record what tagged nodes actually connect to (see below).
-4. `tag-services`: tag the seven untagged services `tag:server`, so the auto-approver covers them.
-5. `tag-stragglers`: tag kenny-chen first and disable its key expiry, then seapickle. seapickle's retag cannot be undone remotely. Move impressed-hosting from `tag:server` to `tag:webhost`; swapping one tag for another works from the console.
+4. `tag-services`: define `tag:homelab` in the live policy. Add it to picklelab before removing `tag:server`, so the host is never untagged. Tag all ten services `tag:homelab`, so the auto-approver covers them.
+5. `tag-stragglers`: tag kenny-chen first and disable its key expiry, then seapickle. seapickle's retag cannot be undone remotely. Move impressed-hosting from `tag:server` to `tag:webhost`; swapping one tag for another works from the console. After that nothing carries `tag:server` and it leaves the policy.
 6. `apply-default-deny`: save the draft with its tests in the console, then run the post-apply checks. Console revert is the rollback.
 7. `gitops-cutover`: once it has held, apply from git with `gitops-pusher` and a `policy_file` client, and turn on "prevent edits in the admin console".
 8. `cleanup`: dead device, orphaned services, docs drift.
+
+### Open: CI steps and the health-check grants
+
+Taskwarrior `0b32e876` wants CI unable to open a service socket. The health-check
+grants let `tag:homelab` open port 443 on four services, and A7 means anything
+running on picklelab leaves with that identity. A grant cannot tell one process
+on a host from another, so the policy alone does not close this for CI steps
+that run on picklelab. Two ways to close it, neither decided:
+
+- A host firewall rule that stops container and `ci`-user traffic from leaving
+  through the tailnet interface. This fixes the borrowed identity at its source.
+- Point `host-state` at loopback ports and drop the service grants. Simpler, but
+  the checks stop covering the Tailscale Services path.
+
+Whether rootless-Docker CI step containers also leave as picklelab was not
+measured. Inferred yes.
 
 ## Checking the assumptions
 
@@ -258,6 +277,8 @@ tailnet.
 | Tailscale SSH needs two rules | The `ssh` rule and network access on port 22. Under default-deny a correct `ssh` rule alone still fails. |
 | Tagging a user-owned node | Works from the console with no re-auth and removes the user identity. Key expiry is left as it was. Removing all tags needs a re-auth on the node, so it is one-way for a remote box. |
 | Funnel under default-deny | The docs name only the `funnel` nodeAttr. Whether ingress needs a grant is undocumented; verify after a policy change. |
+| Containers borrow the host's tailnet identity | Docker NATs container traffic through the host, so it arrives from the host's tailnet address and gets the host's grants. This includes containers sharing the network namespace of a userspace-mode Tailscale sidecar: the sidecar's identity covers inbound only. Check with one request to a listener on another node and read the source address. |
+| Trust is inbound | A trusted tag should say what a node may host and who may rely on it. Keep its outbound grants minimal, because everything on that host shares them. |
 | Managing the policy from git | `gitops-pusher test|apply` works from any CI. `policy_file:read` validates, `policy_file` applies. Console revert is unavailable under GitOps. |
 | A review checklist | The finding groups above (wildcard, legacy `acls`, tests, tag use, key caps, service tags, stale devices, version spread) work as a repeatable audit, possibly its own skill. |
 | Correction | The skill's ACL reference says the OAuth client needs Policy File read. Note that validate works on the same client. |

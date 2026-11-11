@@ -7,8 +7,12 @@
 // grant matches". Everything a node needs has to be listed here.
 {
 	"tagOwners": {
-		// Roles.
-		"tag:server":   ["autogroup:admin"], // picklelab: hosts every svc:*
+		// A tag names a trust zone. Trust decides what a node may host and who
+		// may rely on it. It does not widen what the node may reach.
+		// See docs/adr/0005-tailnet-tags-name-trust-zones.md.
+
+		// Internal: in the house, not addressable from the internet.
+		"tag:homelab":  ["autogroup:admin"], // picklelab: hosts every svc:*
 		"tag:ci":       ["autogroup:admin"], // woodpecker sidecar, the one Funnel node
 		"tag:ci-agent": ["autogroup:admin"], // remote Woodpecker agents
 		"tag:devhost":  ["autogroup:admin"], // dev VMs from homelab/devhost/new.sh
@@ -40,17 +44,20 @@
 		// picklelab's host-state timer curls each service's health URL and
 		// Woodpecker's /healthz every 5 minutes (homelab/services/host-state/sites.conf).
 		// Found by the 2026-11-11 flow inventory; without these the checks go CRITICAL.
-		{"src": ["tag:server"], "dst": ["tag:ci"], "ip": ["tcp:443"]},
-		{"src": ["tag:server"], "dst": ["svc:brineworks", "svc:taskchampion", "svc:bugsink", "svc:openwebui"], "ip": ["tcp:443"]},
+		// Every container on picklelab leaves with picklelab's tailnet identity,
+		// so each grant here is a grant to all of them. Keep this list short and
+		// name the caller for anything added.
+		{"src": ["tag:homelab"], "dst": ["tag:ci"], "ip": ["tcp:443"]},
+		{"src": ["tag:homelab"], "dst": ["svc:brineworks", "svc:taskchampion", "svc:bugsink", "svc:openwebui"], "ip": ["tcp:443"]},
 
 		// Deliberately absent:
 		//   tag:ci        -> anything. Internet-facing; it only answers.
 		//   tag:ci-agent  -> anything but tag:ci:9000. It runs repo code.
-		//   tag:server    -> anything but the health checks above.
+		//   tag:homelab    -> anything but the health checks above.
 		//   tag:jumpbox   -> anything. You SSH in and work from its shell.
 		//   tag:devhost   -> anything. Add per-need grants when one shows up.
 		//   tag:webhost   -> anything. It serves the public web, so it gets its
-		//                    own tag and none of tag:server's grants.
+		//                    own tag and none of tag:homelab's grants.
 	],
 
 	"ssh": [
@@ -75,27 +82,27 @@
 	"autoApprovers": {
 		// picklelab may host a service without a click in the console. A tag
 		// key matches only services that carry that tag, so each service has
-		// to be tagged tag:server for this to apply (3 of 10 were on 2026-11-11).
+		// to be tagged tag:homelab for this to apply (3 of 10 were on 2026-11-11).
 		"services": {
-			"tag:server": ["tag:server"],
+			"tag:homelab": ["tag:homelab"],
 		},
 	},
 
 	// Run on every save. A failing test blocks the save.
 	//
 	// A service is its own destination, separate from the node that hosts it:
-	// a grant to tag:server does not open svc:*, and a deny test on
-	// tag:server:443 says nothing about svc:*. Test both.
+	// a grant to tag:homelab does not open svc:*, and a deny test on
+	// tag:homelab:443 says nothing about svc:*. Test both.
 	"tests": [
 		// The task's concrete case: CI must not be able to open a service socket.
 		{
 			"src":  "tag:ci",
-			"deny": ["tag:server:22", "svc:brineworks:443", "svc:openclaw:443", "tag:thicket-second-brain:443"],
+			"deny": ["tag:homelab:22", "svc:brineworks:443", "svc:openclaw:443", "tag:thicket-second-brain:443"],
 		},
 		{
 			"src":    "tag:ci-agent",
 			"accept": ["tag:ci:9000"],
-			"deny":   ["tag:ci:443", "tag:server:22", "svc:brineworks:443", "svc:openclaw:443"],
+			"deny":   ["tag:ci:443", "tag:homelab:22", "svc:brineworks:443", "svc:openclaw:443"],
 		},
 		{
 			"src":    "tag:thicket-bridge",
@@ -103,23 +110,27 @@
 			"deny":   ["tag:thicket-second-brain:22", "svc:brineworks:443", "tag:ci:9000"],
 		},
 		{
-			"src":    "tag:server",
+			// Trusted does not mean broad: a deny for every other zone, so
+			// widening tag:homelab's reach by accident fails the save.
+			"src":    "tag:homelab",
 			"accept": ["tag:ci:443", "svc:brineworks:443", "svc:bugsink:443"],
-			"deny":   ["tag:ci:9000", "svc:openclaw:443", "tag:thicket-second-brain:443"],
+			"deny":   ["tag:ci:9000", "tag:ci:22", "svc:openclaw:443", "svc:nikke:443",
+			           "tag:webhost:22", "tag:webhost:443", "tag:jumpbox:22", "tag:devhost:22",
+			           "tag:thicket-second-brain:443", "tag:thicket-bridge:443", "tag:ci-agent:22"],
 		},
 		{
 			"src":  "tag:jumpbox",
-			"deny": ["tag:server:22", "svc:brineworks:443"],
+			"deny": ["tag:homelab:22", "svc:brineworks:443"],
 		},
 		{
 			"src":  "tag:devhost",
-			"deny": ["tag:server:22", "svc:brineworks:443", "tag:ci:9000"],
+			"deny": ["tag:homelab:22", "svc:brineworks:443", "tag:ci:9000"],
 		},
 		{
 			"src":  "tag:webhost",
-			"deny": ["tag:server:22", "svc:brineworks:443", "svc:openclaw:443", "tag:ci:443", "tag:jumpbox:22"],
+			"deny": ["tag:homelab:22", "svc:brineworks:443", "svc:openclaw:443", "tag:ci:443", "tag:jumpbox:22"],
 		},
 		// Add in the console, with your login as src (kept out of this repo):
-		//   {"src": "<login>", "accept": ["tag:server:22", "tag:ci:443", "tag:jumpbox:22"]}
+		//   {"src": "<login>", "accept": ["tag:homelab:22", "tag:ci:443", "tag:jumpbox:22"]}
 	],
 }
