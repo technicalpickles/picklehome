@@ -167,6 +167,40 @@ Two things change the rollout:
 | `exp-retag-kenny` | Tag kenny-chen `tag:devhost` from the console and confirm SSH still works through the new rule. Rehearsal for seapickle. | Console change, reversible. |
 | `exp-apply-window` | Apply the draft, then: push a commit and confirm a pipeline starts (Funnel and the agent grant), load each service from the laptop and phone, SSH to picklelab and seapickle, confirm the thicket bridge still answers. Revert from the console's policy history if anything fails. | Josh present. |
 
+## Prior art
+
+Surveyed 2026-11-11. Only items whose pages were opened are listed.
+
+| Tool | What it does | Covers this review? |
+|---|---|---|
+| [tailsnitch](https://github.com/Adversis/tailsnitch) | Go auditor with 57 checks: default allow-all, broad `tagOwners`, reusable and long-lived keys, stale devices, tagged devices with key expiry, Funnel and subnet routers. Read-only unless `--fix`. | The closest match. Worth running against this tailnet before building anything. Nothing seen on grants, `svc:`, or a missing `tests` block. |
+| [tailscale/tailscale-skill](https://github.com/tailscale/tailscale-skill) | Tailscale's own Agent Skills repo (alpha). Reference docs for grants, tags, CLI, API, Serve and Funnel. | Knowledge only. No audit or validation workflow. |
+| [gitops-acl-action](https://github.com/tailscale/gitops-acl-action) and `gitops-pusher` | Runs the policy's `tests` and applies it from CI. | Covers `gitops-cutover`. |
+| [tailscale-network-topology-mapper](https://github.com/SimplyMinimal/tailscale-network-topology-mapper) | Renders a policy as an interactive access map. Handles grants and legacy `acls`. | Overlaps the reachability grid. No `svc:` support seen. |
+| MCP servers ([HexSleeves](https://github.com/HexSleeves/tailscale-mcp), [r167](https://github.com/r167/tailscale-mcp)) | Devices, routes, status. One exposes a read-only `get_acl`. | No policy analysis. |
+| Admin console | Visual editor with a Tests tab, and a "preview rules" view of what a user can reach under a candidate policy. | A preview API endpoint was seen only in secondary sources. Unverified. |
+
+Not found anywhere: decorative-rule detection, measuring exposure by running
+deny tests against the live policy, a check for untagged reusable keys,
+orphaned-service detection, or any audit that understands `svc:`.
+
+### tailsnitch against this tailnet
+
+Built from source at commit `6067943` after reading it, and run read-only on
+2026-11-11 with the `all:read` client. 24 findings: 5 high, 7 medium, 5 low,
+7 info.
+
+| Result | Detail |
+|---|---|
+| Agrees with this review | Funnel on `tag:ci`, no tests, every tag reaching every device (ACL-011, which also notes which tags a reusable key can assign), reusable keys, the stale MacBook Pro, outdated clients, device approval off, no webhooks, seapickle's disabled expiry. |
+| Found what this review missed | Tailnet Lock is not enabled (DEV-010, high). HTTPS certificates publish machine names to Certificate Transparency logs (NET-004). Device key expiry is 180 days. CI auth keys are reusable but not ephemeral (AUTH-004). |
+| False negative | ACL-001, its critical "default allow all" check, passed. The wildcard loop in `pkg/auditor/acl.go` walks the legacy `acls` rules only and never looks at `grants`, where this policy's wildcard lives. ACL-011 catches the effect for tags. |
+| Missed | ACL-009 passed although `acls` and `grants` are both present. Nothing on services: the untagged and orphaned ones went unnoticed. |
+| Disagrees on purpose | DEV-001 rates tagged devices with key expiry disabled as high. That is this tailnet's convention, per `network/tailscale_audit.py`. |
+
+New findings to carry into the list above: Tailnet Lock (H8) and machine names
+in CT logs (H9).
+
 ## For the tailscale skill
 
 Things this review turned up that the `tailscale-cli` skill does not say yet.
