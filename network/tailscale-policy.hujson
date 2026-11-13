@@ -17,9 +17,9 @@
 		// prep-live-policy: the trust-zone tags from the draft
 		// (docs/adr/0005-tailnet-tags-name-trust-zones.md). Nothing carries
 		// them yet, so declaring them changes no access.
-		"tag:homelab":              ["autogroup:admin"], // picklelab, replaces tag:server
-		"tag:webhost":              ["autogroup:admin"], // impressed-hosting
-		"tag:jumpbox":              ["autogroup:admin"], // seapickle
+		"tag:homelab": ["autogroup:admin"], // picklelab, replaces tag:server
+		"tag:webhost": ["autogroup:admin"], // impressed-hosting
+		"tag:jumpbox": ["autogroup:admin"], // seapickle
 	},
 
 	"nodeAttrs": [
