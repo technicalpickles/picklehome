@@ -113,8 +113,8 @@
 	//   containers leave as picklelab, so read the tag:homelab test for them.
 	// - A deny for a service name that does not exist passes. Renaming a
 	//   service means updating these names.
-	// - A test source must be a login or a tag, so the owner's own access is
-	//   asserted in the console copy only:
+	// - A test source must be a login or a tag, so the owner's own network
+	//   access is asserted in the console copy only:
 	//     {"src": "<login>", "accept": ["tag:homelab:22", "tag:ci:443", "tag:jumpbox:22"]}
 	"tests": [
 		{
@@ -188,6 +188,18 @@
 			         "svc:brineworks:443", "svc:bugsink:443", "svc:nikke:443", "svc:openclaw:443",
 			         "svc:openclaw-widgets:443", "svc:openwebui:443", "svc:taskchampion:443",
 			         "svc:brineworks-dev:443", "svc:openclaw-dev:443", "svc:openclaw-widgets-dev:443"],
+		},
+	],
+
+	// Mirrors sshTests in tailscale-policy.hujson. OWNER_LOGIN is a placeholder:
+	// `just tailscale-policy-render` and `just tailscale-policy-validate` fill
+	// in the real login. A failing test blocks the save.
+	"sshTests": [
+		{
+			"src":   "OWNER_LOGIN",
+			"dst":   ["tag:jumpbox", "tag:devhost", "tag:webhost"],
+			"check": ["pickles"],
+			"deny":  ["root"],
 		},
 	],
 }
