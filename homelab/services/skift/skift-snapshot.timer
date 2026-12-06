@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly skift database snapshot
+
+[Timer]
+# Before the 03:00 backup, so restic picks up a fresh snapshot.
+OnCalendar=*-*-* 02:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

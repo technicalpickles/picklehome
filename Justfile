@@ -185,6 +185,10 @@ climate-log host="picklelab" lines="10":
 deploy-taskchampion host="picklelab":
     just _deploy-remote taskchampion-sync {{host}}
 
+# Deploy skift (service + PostgreSQL, its own tailnet node) to picklelab (idempotent)
+deploy-skift host="picklelab":
+    just _deploy-remote skift {{host}}
+
 # Status check for TaskChampion sync (systemd + loopback HTTP + tailscale routing)
 taskchampion-status host="picklelab":
     #!/usr/bin/env bash

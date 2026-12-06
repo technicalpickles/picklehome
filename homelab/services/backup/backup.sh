@@ -71,6 +71,11 @@ check_sqlite_snapshot "openclaw.sqlite" || DUMP_FAILURES=$((DUMP_FAILURES + 1))
 # large, owned by the postgres container's uid (unreadable by the backup
 # user), and not consistent unless postgres is stopped.
 #
+# Exclude /srv/data/skift/db and /srv/data/skift/state: the raw Postgres data dir (uid 999,
+# unreadable, inconsistent while running) and the tailnet node's key. The nightly
+# `skift admin snapshot` into /srv/data/skift/snapshots is the database backup; losing
+# state/ only means re-enrolling the node with a fresh auth key.
+#
 # Exclude /srv/data/open-terminal: Open Terminal's scratch home directory for
 # the chat AI's sandboxed shell sessions. Disposable AI-experiment data, not
 # source of truth -- anything worth keeping gets moved to a real vault/repo/
@@ -103,6 +108,8 @@ restic backup "$DATA_DIR" --tag "$BACKUP_TAG" --verbose \
     --exclude "$DATA_DIR/brineworks-server/db" \
     --exclude "$DATA_DIR/brineworks-server/keyring" \
     --exclude "$DATA_DIR/bugsink/db" \
+    --exclude "$DATA_DIR/skift/db" \
+    --exclude "$DATA_DIR/skift/state" \
     --exclude "$DATA_DIR/open-webui/openclaw-bridge" \
     --exclude "$DATA_DIR/open-webui/.cache" \
     --exclude "$DATA_DIR/open-webui/cache/embedding" \

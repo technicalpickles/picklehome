@@ -1,0 +1,24 @@
+[Unit]
+Description=skift (task graph service) and its PostgreSQL
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+# Retry forever (never trip the start-rate limit): covers `op` not resolving DNS
+# right after boot, same as bugsink.service.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=30
+WorkingDirectory=/opt/homelab/homelab/services/skift
+EnvironmentFile=/etc/opt/homelab/op-token-picklehome
+# SKIFT_POSTGRES_PASSWORD and SKIFT_TS_AUTHKEY resolve via `op run` from
+# .env.op.template (written by deploy.sh) into the process env, which compose's
+# `${VAR:?...}` interpolation reads. Same pattern as bugsink.service.
+ExecStart=/usr/bin/op run --env-file=/opt/homelab/homelab/services/skift/.env.op.template -- /usr/bin/docker compose -f compose.yaml -f compose.picklelab.yaml up -d --pull always
+ExecStop=/usr/bin/op run --env-file=/opt/homelab/homelab/services/skift/.env.op.template -- /usr/bin/docker compose -f compose.yaml -f compose.picklelab.yaml down
+
+[Install]
+WantedBy=multi-user.target
