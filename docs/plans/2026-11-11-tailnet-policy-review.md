@@ -243,6 +243,26 @@ Limits of this pass:
   (`thicket-netd`). No other node shows traffic with either, so the only
   unobserved pair is the bridge and second-brain themselves.
 
+### Flow inventory, second pass
+
+Run 2026-12-07, same method. The window is about 14 days on the nodes that
+matter: picklelab's `tailscaled` and the woodpecker sidecar both started
+2026-11-23 00:4x UTC. The agent VM's `tailscaled` started 2026-12-05 19:02 UTC,
+so it covers two days.
+
+| Node | Peers with traffic | Verdict |
+|---|---|---|
+| picklelab (`tag:homelab`) | the laptop, `woodpecker` (`tag:ci`) | Same as the first pass. Nothing new. |
+| woodpecker sidecar (`tag:ci`) | picklelab, `woodpecker-agent` | Same as the first pass. |
+| woodpecker-agent (`tag:ci-agent`) | `woodpecker` only | As drafted. |
+| kenny-chen | none | Nothing to allow. |
+| the laptop | picklelab | People reach everything. |
+
+No pair outside the draft's grants showed up in two weeks, so a weekly job
+would have appeared by now. The draft (with `tag:skift` added 2026-12-06)
+still validates. The limits from the first pass still apply: pairs only, no
+ports, and the thicket tsnet nodes have no CLI.
+
 New since the review started: a twelfth device, `impressed-hosting`, joined at
 17:10 UTC with `tag:server`. It is a production box running WordPress hosting.
 See A6: it should not share picklelab's tag.
@@ -276,7 +296,7 @@ Two things change the rollout:
 
 | Slug | Experiment | Needs |
 |---|---|---|
-| `exp-flow-inventory` | First pass done (above). Repeat the counter snapshot after a few more days of uptime. Original plan: on picklelab, the woodpecker sidecar and the thicket nodes, log outbound connections on the tailnet interface for a few days. Anything not in the draft's grants is a flow that would break. Network flow logs are off, so this is done on the nodes. | SSH to each node. |
+| `exp-flow-inventory` | Done: first pass 2026-11-11, second pass 2026-12-07 over about 14 days (above). No flow outside the draft. Original plan: on picklelab, the woodpecker sidecar and the thicket nodes, log outbound connections on the tailnet interface for a few days. Anything not in the draft's grants is a flow that would break. Network flow logs are off, so this is done on the nodes. | SSH to each node. |
 | `exp-config-sweep` | Grep compose files, units and `.env.template` for tailnet hostnames and `100.x` addresses used node-to-node. First pass found only Woodpecker's own hostname. | Read-only. |
 | `exp-apply-window` | Apply the draft, then: push a commit and confirm a pipeline starts (Funnel and the agent grant), load each service from the laptop and phone, SSH to picklelab and seapickle, confirm the thicket bridge still answers. Revert from the console's policy history if anything fails. | Josh present. |
 
