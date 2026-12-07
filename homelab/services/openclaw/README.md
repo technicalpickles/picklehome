@@ -40,41 +40,43 @@ TELEGRAM_BOT_TOKEN={{ op://<pickleclaw's existing Telegram bot item path> }}
 
 `OPENCLAW_IMAGE` isn't a secret and isn't set here at all — it lives in `pickleclaw`'s `openclaw-config/openclaw.env`, symlinked in as `openclaw.image.env` (see "Include-file setup" below) and sourced directly by `deploy.sh`, same as the dev VM. Single source of truth shared between environments.
 
-### Workspace deploy key (one-time)
+### Workspace clone
 
-The workspace (`github.com/technicalpickles/openclaw-workspace` — `AGENTS.md`, `SOUL.md`, `memory/*.md`, etc., already `pickleclaw`'s workspace repo) is cloned host-side by `deploy.sh` using a scoped **write** deploy key, same mechanism as `brineworks-agent`'s `WORKSPACE_DEPLOY_KEY_B64` — different var name since each service's key is scoped to a different repo.
+The workspace (`github.com/technicalpickles/openclaw-workspace`: `AGENTS.md`, `SOUL.md`, `memory/*.md`, etc., already `pickleclaw`'s workspace repo) lives at `/srv/data/openclaw/workspace`. `deploy.sh` no longer clones it. The SSH deploy key that did the one-time clone was retired 2026-11-18, because nothing used it after the first clone. Ongoing sync is the in-container `workspace-git-sync` cron job, over HTTPS with `OPENCLAW_WORKSPACE_GITHUB_TOKEN`.
 
-1. Generate an ed25519 keypair (no passphrase):
-   ```bash
-   ssh-keygen -t ed25519 -f openclaw-workspace-deploy -C "openclaw picklelab workspace deploy key" -N ""
-   ```
-2. Add the **public** key to `technicalpickles/openclaw-workspace` -> Settings -> Deploy keys, **with "Allow write access" checked**. Don't reuse `pickleclaw`'s Mac-side key material — this is picklelab's own key, same as every other per-service credential in this repo.
-3. Store the private key in the `picklehome` 1Password vault as an SSH-key item titled `OpenClaw Workspace`, with a **custom text field** `workspace_deploy_key_b64` holding the **single-line base64** of the private key. If created via `op item create` with a JSON template (fields array), the custom field lands top-level; if added afterward through the 1Password app UI (the only way to edit an existing SSH-key item's fields via the app, since the CLI can't), it nests under an "add more" section instead — check which with `op item get "OpenClaw Workspace" --vault picklehome` and adjust the ref path accordingly. To derive the base64 by hand:
-   ```bash
-   op read 'op://picklehome/OpenClaw Workspace/private key' | base64 | tr -d '\n' | pbcopy
-   ```
-   (`tr -d '\n'` matters — macOS `base64` wraps at 76 cols, and a multi-line value breaks `scripts/service-env`'s line-based filter.)
-4. Add to `.env.template`:
-   ```
-   OPENCLAW_WORKSPACE_DEPLOY_KEY_B64={{ op://picklehome/OpenClaw Workspace/workspace_deploy_key_b64 }}
-   ```
-   Until the ref exists it's skipped silently and `deploy.sh` degrades to an empty workspace with a warning. Delete the local keypair once it's in 1Password and on GitHub.
+`deploy.sh` warns when `workspace/.git` is missing. To rebuild from scratch, clone it by hand as the container user (uid 1000), using that same PAT over HTTPS (pull it from the `OpenClaw Workspace` item's `github_pat` field), then redeploy.
+
+### Search shim
+
+The `search-shim` service is the SearXNG-shaped backend for the gateway's `searxng` web search provider (pickleclaw ADR 0006, `docs/reference/search-shim.md`). Prod pulls the image pickleclaw's Woodpecker CI publishes as `ghcr.io/technicalpickles/pickleclaw-search-shim:<pickleclaw commit sha>`. The package is private, so on prod `deploy.sh` pulls through `compose-pull@openclaw` (root, with the host pull token) instead of a direct `docker compose pull` as the deploy user.
+
+`SEARCH_SHIM_IMAGE` (full ref with tag) is pinned in pickleclaw's `openclaw-config/openclaw.env` beside `OPENCLAW_IMAGE`, and loads the same way. Compose refuses to parse without it, so merge this only after pickleclaw's `main` has it. To roll the shim forward, bump that pin and deploy.
+
+`deploy.sh` installs `@openclaw/searxng-plugin` at the gateway's version before the restart (a plugin installed after the gateway started stays invisible until a restart) and sets the plugin's `baseUrl` to `http://search-shim:8080`. The shim reads `OLLAMA_API_KEY` and `BRAVE_API_KEY` from the environment. Ollama answers first and Brave takes over when Ollama fails.
+
+Switching the gateway over is a separate step: set `tools.web.search.provider` to `searxng` in pickleclaw's `openclaw-config/tools.json5`. Rollback is that value back to `gemini` and a redeploy.
 
 ### Pickleclaw deploy key (one-time)
 
 `gog-mcp`'s source (`nodes/gog-mcp/` in the private `pickleclaw` repo) isn't open source like `goplaces-node`, so it can't be baked into this public repo's Dockerfile — instead `deploy.sh` clones/pulls `pickleclaw@main` directly on picklelab, host-side, using a scoped **read-only** deploy key.
 
-1. Generate an ed25519 keypair (no passphrase):
+1. Make the key pair inside 1Password and print the public half:
    ```bash
-   ssh-keygen -t ed25519 -f openclaw-pickleclaw-deploy -C "openclaw picklelab pickleclaw deploy key" -N ""
+   scripts/deploy-key-b64 new "Pickleclaw Deploy Key <yyyy-mm>"
    ```
-2. Add the **public** key to `technicalpickles/pickleclaw` -> Settings -> Deploy keys, **with "Allow write access" unchecked** — this key only needs to read.
-3. Store the private key in the `picklehome` 1Password vault as an SSH-key item titled `OpenClaw Pickleclaw Deploy Key`, with a custom text field `deploy_key_b64` holding the **single-line base64** of the private key (same convention as the workspace deploy key above — see step 3 there for the `op item get`/"add more" nesting caveat and the `base64 | tr -d '\n'` command).
-4. Add to `.env.template`:
+2. Add that **public** key to `technicalpickles/pickleclaw` -> Settings -> Deploy keys, **with "Allow write access" unchecked**. This key only needs to read.
+3. Put the one-line base64 of the private key on the clipboard, then paste it into the `deploy_key_b64` field of the 1Password item `OpenClaw Pickleclaw Deploy Key`:
+   ```bash
+   scripts/deploy-key-b64 copy "Pickleclaw Deploy Key <yyyy-mm>"
+   ```
+   Single line matters: a multi-line value breaks `scripts/service-env`'s line-based filter. Both subcommands need the sandbox off and Josh at the laptop.
+4. `.env.template` already carries the reference:
    ```
    OPENCLAW_PICKLECLAW_DEPLOY_KEY_B64={{ op://picklehome/OpenClaw Pickleclaw Deploy Key/deploy_key_b64 }}
    ```
-   Until the ref exists it's skipped silently and `deploy.sh` degrades to no-clone with a warning, and the guarded `gog-mcp` build step in `deploy.sh` skips the build rather than failing the deploy. Delete the local keypair once it's in 1Password and on GitHub.
+   Until the field has a value it's skipped silently and `deploy.sh` degrades to no-clone with a warning, and the guarded `gog-mcp` build step in `deploy.sh` skips the build rather than failing the deploy.
+
+Rotating it later is the same flow, then `just deploy-openclaw`, then delete the old key on GitHub once its "Last used" stops moving. See [docs/runbooks/rotate-github.md](../../../docs/runbooks/rotate-github.md).
 
 ### Google Places API key (one-time, for the goplaces second node)
 
@@ -104,17 +106,17 @@ ln -sf ~/github.com/technicalpickles/pickleclaw/openclaw-config/mcp.json5 \
   homelab/services/openclaw/openclaw.mcp.json5
 ln -sf ~/github.com/technicalpickles/pickleclaw/openclaw-config/openclaw.env \
   homelab/services/openclaw/openclaw.image.env
-# gateway policy plugin (approval prompt on the model's brineworks writes), scp'd + mounted ro
+# gateway policy plugin (approval prompt on the model's brineworks writes; blocks `openclaw mcp show`/`list`), scp'd + mounted ro
 mkdir -p homelab/services/openclaw/plugins
 ln -sfn ~/github.com/technicalpickles/pickleclaw/openclaw-config/plugins/brineworks-approval \
   homelab/services/openclaw/plugins/brineworks-approval
 ```
 
-The plugin is loaded via `plugins.load.paths` (set in `deploy.sh`) from `/opt/openclaw-plugins/brineworks-approval` inside the container. Its approval prompts reach Telegram through `channels.telegram.execApprovals.enabled` + `commands.ownerAllowFrom` (same as exec approvals); with no route the gated call fails closed.
+The plugin is loaded via `plugins.load.paths` (set in `deploy.sh`) from `/opt/openclaw-plugins/brineworks-approval` inside the container. Its approval prompts reach Telegram through `channels.telegram.execApprovals.enabled` + `commands.ownerAllowFrom` (same as exec approvals); with no route the gated call fails closed. The same plugin also blocks the agent's `exec` of `openclaw mcp show` and `openclaw mcp list --json`, which print bearer tokens into the transcript. Exec policy has no deny pattern and `tools.exec.mode` is `full`, so a `before_tool_call` hook is the only place to refuse one command. A guardrail on the command text, not a security boundary; see pickleclaw's `docs/gotchas/mcp-show-prints-bearer-token.md`.
 
 `deploy.sh` runs from the Mac, where `pickleclaw` is already cloned with your own GitHub access — `git pull` it before deploying, same as any other dependency.
 
-**`pickleclaw` must be on a pushed `main`, not dirty, before `just deploy-openclaw`.** This deploy now pulls from `pickleclaw` in two independent places that have to agree: `just deploy-openclaw` symlinks `tools.json5`/`mcp.json5`/`openclaw.env` from whatever local checkout you have here (no branch/cleanliness guard), while `deploy.sh` separately clones/pulls `pickleclaw@main` on picklelab itself for gog-mcp's build context. If your local checkout is on a feature branch or has uncommitted changes when you symlink from it, the config picklelab loads and the gog-mcp source picklelab builds can silently diverge. Push to `main` and make sure the local tree is clean before running the symlink setup or a deploy.
+**`pickleclaw` must be on a pushed `main`, not dirty, before `just deploy-openclaw`.** This deploy now pulls from `pickleclaw` in two independent places that have to agree: `just deploy-openclaw` symlinks `tools.json5`/`mcp.json5`/`openclaw.env` from your local checkout here (`scripts/pickleclaw-guard` refuses unless it is clean and at `origin/main`, every include is a symlink rather than a copy, and nothing gitignored sits under a path the deploy copies), while `deploy.sh` separately clones/pulls `pickleclaw@main` on picklelab itself for gog-mcp's build context. If your local checkout is on a feature branch or has uncommitted changes when you symlink from it, the config picklelab loads and the gog-mcp source picklelab builds can silently diverge. Push to `main` and make sure the local tree is clean before running the symlink setup or a deploy.
 
 ## First-time Setup
 
@@ -164,12 +166,12 @@ Non-secret config is set in `compose.yaml`; secrets come from the filtered `.env
 | `OPENCLAW_WIDGETS_HOST` | `.env` (1Password), optional | Second Tailscale Services hostname dedicated to the widget sandbox origin. See "Widget sandbox host" below. |
 | `OPENCLAW_GATEWAY_TOKEN` | `.env` (1Password) | Control-UI/API bearer token |
 | `OLLAMA_API_KEY` | `.env` (1Password) | Ollama Cloud subscription key (chat/heartbeat) |
+| `BRAVE_API_KEY` | `.env` (1Password) | Brave Search key for the search shim's fallback backend |
 | `OPENROUTER_API_KEY` | `.env` (1Password) | Embeddings only — Ollama Cloud doesn't support them |
 | `TELEGRAM_BOT_TOKEN` | `.env` (1Password) | Bot identity (same bot as `pickleclaw`) |
 | `GEMINI_API_KEY` | `.env` (1Password) | `web_search` (gemini provider) — reused from `pickleclaw` |
 | `OPENCLAW_ALLOWED_CHAT_IDS` | `.env` (1Password) | Comma-separated chat-ID allowlist — the front door |
 | `GOOGLE_PLACES_API_KEY` | `.env` (1Password) | Real key for the isolated `goplaces-node` service only — the `openclaw` service itself gets a hardcoded placeholder, never this value |
-| `OPENCLAW_WORKSPACE_DEPLOY_KEY_B64` | `.env` (1Password) | Base64 ed25519 deploy key; `deploy.sh` decodes it to `ssh/workspace_deploy_key` for the one-time workspace clone |
 | `OPENCLAW_PICKLECLAW_DEPLOY_KEY_B64` | `.env` (1Password) | Base64 ed25519 read-only deploy key; `deploy.sh` decodes it to `ssh/pickleclaw_deploy_key` to clone/pull `pickleclaw@main` (gog-mcp's build context) |
 | `BRINEWORKS_MCP_TOKEN` | `.env` (1Password) | Labelled `openclaw` API key for the brineworks MCP server (1Password item `Brineworks Server`, field `openclaw_mcp_key`); interpolated into `mcp.json5`'s Authorization header for the `brineworks` server |
 | `GOG_MCP_TOKEN` | `.env` (1Password) | Bearer token gog-mcp's HTTP endpoint requires; set on both the `openclaw` service (interpolated into `mcp.json5`'s Authorization header) and the `gog-mcp` service (to check incoming requests) |
@@ -201,7 +203,6 @@ Also confirm `show_widget` is actually allowlisted — it's `profiles: []` in Op
 /srv/data/openclaw/workspace/                # openclaw-workspace checkout (identity/memory)
 /srv/data/openclaw/auth/                     # OpenClaw's own auth-profile store
 /srv/data/openclaw/bin/                      # drop-in CLIs, mounted read-only to /opt/tools
-/srv/data/openclaw/ssh/workspace_deploy_key  # scoped openclaw-workspace deploy key (0600)
 /srv/data/openclaw/ssh/pickleclaw_deploy_key # scoped read-only pickleclaw deploy key (0600)
 /srv/data/openclaw/gog-keyring/              # gog-mcp's OAuth token file keyring, bind-mounted
                                               # into the gog-mcp container (moved off a named
@@ -241,7 +242,7 @@ Tool profile is `coding`, full local tool surface, no `deny` list (browser/canva
 
 This routes around [openclaw/openclaw#114180](https://github.com/openclaw/openclaw/issues/114180): under the default `tree`, `sessions_list` hands the agent a session key that `sessions_history` then refuses, because history derives tree membership from a display-filtered listing whose child links expire 30 minutes after the child ends. The agent gets a bare `{"status":"forbidden"}` it can't act on, and the error text blames `tools.sessions.visibility`, which sends you off editing config for something that isn't a config problem. There is no narrower setting: upstream #55420 (open) asks for a glob allowlist precisely because nothing sits between `tree` and `agent`.
 
-**The trade is explicit.** Before this, two independent things had to fail for one session to read another: the chat allowlist and the tool-layer tree check. Now the allowlist does all of it. That's acceptable only because it holds exactly one chat id and groups are closed (`deploy.sh` never sets `groupPolicy`, so it resolves to `"disabled"`). A second id, or an allowlisted group, would grant that person history access to every session on the box plus memory search across them. So `OPENCLAW_ALLOWED_CHAT_IDS` is a security control now, not just an access list, and `.env.template` says so at the point of editing.
+**The trade is explicit.** Before this, two independent things had to fail for one session to read another: the chat allowlist and the tool-layer tree check. Now the allowlist does all of it. That's acceptable only because it holds exactly one chat id and groups are closed (`deploy.sh` never sets `groupPolicy`, which resolves to `"allowlist"`, and with no `channels.telegram.groups` entry every group is blocked). A second id, or an allowlisted group, would grant that person history access to every session on the box plus memory search across them. So `OPENCLAW_ALLOWED_CHAT_IDS` is a security control now, not just an access list, and `.env.template` says so at the point of editing.
 
 "Single-trusted-operator bot" is load-bearing for two settings now, not one: it justifies both `exec: { security: "full", ask: "off" }` above and this. If that premise stops being true, both need revisiting together. Verified on the pickleclaw dev VM before landing here; background and a model-free gateway-RPC repro live in `pickleclaw`'s `docs/setup-notes.md`, "Unrelated find: `sessions_list` and `sessions_history` disagree about tree".
 

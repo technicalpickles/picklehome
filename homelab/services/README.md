@@ -254,7 +254,7 @@ Weekly docker prune (both roots) + a passwordless `disk-report` diagnostic. Keep
 | **Backup** | N/A |
 | **Restart** | N/A (runs on timer) |
 
-Prunes dangling images + build cache on the main dockerd and the rootless `ci` dockerd. Ships a root-owned `disk-report` at `/usr/local/sbin`, passwordless-sudo-able via a pinned `/etc/sudoers.d/docker-prune`.
+Prunes dangling images (not build cache) on the main dockerd and the rootless `ci` dockerd. Ships a root-owned `disk-report` at `/usr/local/sbin`, passwordless-sudo-able via a pinned `/etc/sudoers.d/docker-prune`.
 
 Commands: `just deploy-disk-hygiene`, `just docker-prune-now`, `just docker-prune-status`, `just docker-prune-logs`, `just disk-report`
 
@@ -376,7 +376,7 @@ Self-hosted OpenClaw gateway (chat -> agent that can act), reached via Telegram 
 | **Compose** | `/opt/homelab/homelab/services/openclaw/` |
 | **Data** | `/srv/data/openclaw/` (config, workspace/memory repo, auth-profile store, drop-in CLI dir) |
 | **Access** | `https://openclaw.<tailnet>.ts.net` (Tailscale Services, port 18789 internally) + gateway token; Telegram bot gated by a chat-ID allowlist |
-| **Env vars** | `OPENCLAW_HOST`, `OPENCLAW_GATEWAY_TOKEN`, `OLLAMA_API_KEY`, `OPENROUTER_API_KEY`, `TELEGRAM_BOT_TOKEN`, `GEMINI_API_KEY`, `OPENCLAW_ALLOWED_CHAT_IDS`, `GOOGLE_PLACES_API_KEY`, `OPENCLAW_WORKSPACE_DEPLOY_KEY_B64`, `OPENCLAW_WORKSPACE_GITHUB_TOKEN`, `OPENCLAW_PICKLECLAW_DEPLOY_KEY_B64`, `GOG_MCP_TOKEN`, `GOG_KEYRING_PASSWORD`, `OPENCLAW_IMAGE` |
+| **Env vars** | `OPENCLAW_HOST`, `OPENCLAW_GATEWAY_TOKEN`, `OLLAMA_API_KEY`, `BRAVE_API_KEY`, `OPENROUTER_API_KEY`, `TELEGRAM_BOT_TOKEN`, `GEMINI_API_KEY`, `OPENCLAW_ALLOWED_CHAT_IDS`, `GOOGLE_PLACES_API_KEY`, `OPENCLAW_WORKSPACE_GITHUB_TOKEN`, `OPENCLAW_PICKLECLAW_DEPLOY_KEY_B64`, `GOG_MCP_TOKEN`, `GOG_KEYRING_PASSWORD`, `OPENCLAW_IMAGE` |
 | **Backup** | Yes, nightly (`/srv/data/openclaw` picked up by restic) |
 | **Restart** | `restart: unless-stopped` |
 
@@ -421,7 +421,7 @@ Roster dashboard for NIKKE, backed by a SQLite store synced from blablalink.com 
 | **Env vars** | None (no secrets; no `.env.vars` file or op-run template needed) |
 | **Backup** | Yes, nightly (`/srv/data/nikke` picked up by the `/srv/data` restic job, no per-service registration) |
 | **Restart** | `serve`: `restart: unless-stopped`; `sync`: `run --rm` from `nikke-sync.timer` (every 6h) |
-| **Source** | `technicalpickles/nikke-roster-scanner` (private repo), cloned to `/opt/nikke-roster-scanner` on host |
+| **Source** | `technicalpickles/nikke-roster-scanner` (private repo), cloned to `/opt/nikke-roster-scanner` on host (for its `compose.yaml` and commit sha); the image is published to `ghcr.io/technicalpickles/nikke` by its Woodpecker pipeline and pulled as root |
 
 Commands: `just deploy-nikke`, `just nikke-logs`, `just nikke-logs-follow`, `just nikke-sync-now`, `just nikke-login`
 

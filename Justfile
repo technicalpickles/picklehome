@@ -238,13 +238,14 @@ openclaw-quiet host="picklelab" minutes="5":
 seed-brineworks-gmail host="picklelab":
     scripts/seed-brineworks-gmail {{host}}
 
-# Tail Brineworks server container logs from picklelab
+# Tail Brineworks server container logs from picklelab. By container name, not compose:
+# compose needs the root-only op token to interpolate its env (same reason as verify.sh)
 brineworks-server-logs host="picklelab" lines="50":
-    ssh {{host}} "cd /opt/homelab/homelab/services/brineworks-server && set -a; . /etc/opt/homelab/op-token-picklehome; set +a; op run --env-file=.env.op.template -- docker compose --project-directory /opt/homelab/homelab/services/brineworks-server --env-file .env.build -f /opt/brineworks/server/compose.yaml -f compose.picklelab.yaml logs --tail={{lines}}"
+    ssh {{host}} docker logs --tail={{lines}} brineworks-server-server-1
 
 # Follow Brineworks server container logs live from picklelab
 brineworks-server-logs-follow host="picklelab":
-    ssh -t {{host}} "cd /opt/homelab/homelab/services/brineworks-server && set -a; . /etc/opt/homelab/op-token-picklehome; set +a; op run --env-file=.env.op.template -- docker compose --project-directory /opt/homelab/homelab/services/brineworks-server --env-file .env.build -f /opt/brineworks/server/compose.yaml -f compose.picklelab.yaml logs -f"
+    ssh -t {{host}} docker logs -f brineworks-server-server-1
 
 
 # Deploy the Bugsink error tracker to picklelab (idempotent: first setup or update)
@@ -469,11 +470,11 @@ obsidian-sync-exec vault *ARGS:
 
 # Tail Obsidian Sync container logs from picklelab
 obsidian-sync-logs host="picklelab" lines="50":
-    ssh {{host}} "cd /opt/homelab/homelab/services/obsidian-sync && docker compose -f compose.yaml -f compose.picklelab.yaml logs --tail={{lines}}"
+    ssh {{host}} "cd /opt/homelab/homelab/services/obsidian-sync && docker compose --env-file .env.image -f compose.yaml -f compose.picklelab.yaml logs --tail={{lines}}"
 
 # Follow Obsidian Sync container logs live from picklelab
 obsidian-sync-logs-follow host="picklelab":
-    ssh -t {{host}} "cd /opt/homelab/homelab/services/obsidian-sync && docker compose -f compose.yaml -f compose.picklelab.yaml logs -f"
+    ssh -t {{host}} "cd /opt/homelab/homelab/services/obsidian-sync && docker compose --env-file .env.image -f compose.yaml -f compose.picklelab.yaml logs -f"
 
 # Show Obsidian Sync service status on picklelab
 obsidian-sync-status host="picklelab":
@@ -483,6 +484,9 @@ obsidian-sync-status host="picklelab":
 deploy-openclaw host="picklelab":
     #!/usr/bin/env bash
     set -euo pipefail
+    # The pickleclaw checkout behind the include symlinks must be clean and at origin/main.
+    # First, so a refusal happens before preflight pushes or anything is copied.
+    scripts/pickleclaw-guard
     # Guards and push live in scripts/deploy-preflight. Assign first, then eval:
     # `eval "$(...)"` would swallow a refusal (eval of nothing exits 0).
     PREFLIGHT=$(scripts/deploy-preflight {{host}})
@@ -522,7 +526,16 @@ deploy-openclaw host="picklelab":
     ssh {{host}} "chmod -R go-w $PLUGIN_DIR/brineworks-approval"
     echo "==> Copying workspace-git-sync.sh (private pickleclaw repo, gitignored here) to {{host}}"
     scp homelab/services/openclaw/workspace-git-sync.sh {{host}}:/opt/homelab/homelab/services/openclaw/workspace-git-sync.sh
-    ssh {{host}} "cd /opt/homelab && HOMELAB_DEPLOY_LOCK_HELD=1 HOMELAB_DEPLOY_EVEN_IF_BUSY=${HOMELAB_DEPLOY_EVEN_IF_BUSY:-} homelab/services/openclaw/deploy.sh"
+    # Stamp each `==>` step header with elapsed seconds so a slow deploy shows where the
+    # time went. Done here, not in deploy.sh, so no output is lost to a buffered process
+    # substitution when ssh exits; pipefail keeps ssh's exit status.
+    ssh {{host}} "cd /opt/homelab && HOMELAB_DEPLOY_LOCK_HELD=1 HOMELAB_DEPLOY_EVEN_IF_BUSY=${HOMELAB_DEPLOY_EVEN_IF_BUSY:-} homelab/services/openclaw/deploy.sh" 2>&1 \
+        | while IFS= read -r line; do
+            case "$line" in
+                "==> "*) printf '%s [+%ss]\n' "$line" "$SECONDS" ;;
+                *) printf '%s\n' "$line" ;;
+            esac
+        done
 
 # Status doubles as a self-test: systemd, loopback health, tailscale routing, security audit
 openclaw-status host="picklelab":
@@ -590,14 +603,14 @@ open-webui-status host="picklelab":
     # .env.vars (via `env \$(...)`, escaped so the substitution runs on the
     # remote host, not locally) so adding/removing a var propagates
     # automatically.
-    ssh {{host}} "cd /opt/homelab/homelab/services/open-webui && env \$(sed -e '/^#/d' -e '/^[[:space:]]*\$/d' -e 's/\$/=build-placeholder/' .env.vars) docker compose -f compose.yaml -f compose.picklelab.yaml exec -T open-terminal curl -fsS http://localhost:8000/health -w '\nHTTP %{http_code}  %{time_total}s\n'" || echo "Open Terminal health check FAILED"
+    ssh {{host}} "cd /opt/homelab/homelab/services/open-webui && env \$(sed -e '/^#/d' -e '/^[[:space:]]*\$/d' -e 's/\$/=build-placeholder/' .env.vars) docker compose --env-file .env.image -f compose.yaml -f compose.picklelab.yaml exec -T open-terminal curl -fsS http://localhost:8000/health -w '\nHTTP %{http_code}  %{time_total}s\n'" || echo "Open Terminal health check FAILED"
 
 # Tail Open WebUI container logs
 open-webui-logs host="picklelab" lines="50":
     # See open-webui-status's Open Terminal check for why `logs` needs
     # placeholder env vars too: compose.yaml's ${VAR:?required} guards are
     # evaluated at parse time for every subcommand, not just `up`.
-    ssh {{host}} "cd /opt/homelab/homelab/services/open-webui && env \$(sed -e '/^#/d' -e '/^[[:space:]]*\$/d' -e 's/\$/=build-placeholder/' .env.vars) docker compose -f compose.yaml -f compose.picklelab.yaml logs --tail={{lines}}"
+    ssh {{host}} "cd /opt/homelab/homelab/services/open-webui && env \$(sed -e '/^#/d' -e '/^[[:space:]]*\$/d' -e 's/\$/=build-placeholder/' .env.vars) docker compose --env-file .env.image -f compose.yaml -f compose.picklelab.yaml logs --tail={{lines}}"
 
 # Install or update the OpenClaw pipe in Open WebUI (runs on the Mac; needs `just dotenv`)
 install-openclaw-pipe host="picklelab":
@@ -605,7 +618,7 @@ install-openclaw-pipe host="picklelab":
 
 # Follow Open WebUI container logs
 open-webui-logs-follow host="picklelab":
-    ssh -t {{host}} "cd /opt/homelab/homelab/services/open-webui && env \$(sed -e '/^#/d' -e '/^[[:space:]]*\$/d' -e 's/\$/=build-placeholder/' .env.vars) docker compose -f compose.yaml -f compose.picklelab.yaml logs -f"
+    ssh -t {{host}} "cd /opt/homelab/homelab/services/open-webui && env \$(sed -e '/^#/d' -e '/^[[:space:]]*\$/d' -e 's/\$/=build-placeholder/' .env.vars) docker compose --env-file .env.image -f compose.yaml -f compose.picklelab.yaml logs -f"
 
 # Inspect Open WebUI's persistent config (web search, RAG, etc.) and per-model
 # capability overrides. No sqlite3 CLI in the image, so this pipes the local
@@ -621,11 +634,11 @@ deploy-nikke host="picklelab":
 
 # Tail nikke container logs from picklelab
 nikke-logs host="picklelab" lines="50":
-    ssh {{host}} "cd /opt/homelab/homelab/services/nikke && docker compose --project-directory /opt/homelab/homelab/services/nikke --env-file .env.build -f /opt/nikke-roster-scanner/compose.yaml -f compose.picklelab.yaml logs --tail={{lines}}"
+    ssh {{host}} "cd /opt/homelab/homelab/services/nikke && docker compose --project-directory /opt/homelab/homelab/services/nikke --env-file .env.build --env-file .env.image -f /opt/nikke-roster-scanner/compose.yaml -f compose.picklelab.yaml logs --tail={{lines}}"
 
 # Follow nikke container logs live from picklelab
 nikke-logs-follow host="picklelab":
-    ssh -t {{host}} "cd /opt/homelab/homelab/services/nikke && docker compose --project-directory /opt/homelab/homelab/services/nikke --env-file .env.build -f /opt/nikke-roster-scanner/compose.yaml -f compose.picklelab.yaml logs -f"
+    ssh -t {{host}} "cd /opt/homelab/homelab/services/nikke && docker compose --project-directory /opt/homelab/homelab/services/nikke --env-file .env.build --env-file .env.image -f /opt/nikke-roster-scanner/compose.yaml -f compose.picklelab.yaml logs -f"
 
 # Run a blablalink sync right now instead of waiting for the timer
 nikke-sync-now host="picklelab":

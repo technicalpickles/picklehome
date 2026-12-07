@@ -644,15 +644,19 @@ since the first item waits for a nightly run. Nightly backups are already
 running again (resumed in Swap), and the apt and prune timers stay paused
 until the last items.
 
-- [ ] **A nightly backup on the PNY.** After the 03:03 UTC run,
+- [x] **A nightly backup on the PNY.** After the 03:03 UTC run,
       `journalctl -u backup.service -n 50` shows `==> Backup complete` with
       no `WARNING` lines, and the snapshot has `pg_dumpall.sql` and
       `openclaw/dumps/openclaw.sqlite`.
-- [ ] **Run the weekly prune on demand:** `just docker-prune-now`. It's a
+      Done 2026-11-10: the 03:00 UTC run saved snapshot `32250e27`, clean,
+      with both brineworks-server and bugsink `pg_dumpall.sql` plus
+      `openclaw.sqlite` in it.
+- [x] **Run the weekly prune on demand:** `just docker-prune-now`. It's a
       heavy burst of disk I/O, which is the load that exposes a bad or
       cache-starved SSD, and it doesn't need to wait for Saturday. The timer
       is still paused; the service runs anyway.
-- [ ] **Disk health after the backup and the prune.**
+      Done 2026-11-09 (the SMART baseline below was taken right after it).
+- [x] **Disk health after the backup and the prune.**
       `sudo dmesg -T | grep -iE 'ata[0-9]|I/O error|reset|remount'` shows no
       link resets or I/O errors (`journalctl -k` works without sudo too).
       `smartmontools` is already installed (see `homelab_03_host_setup.md`),
@@ -667,29 +671,50 @@ until the last items.
       unit is vendor-specific, so compare against it, don't read it as an
       absolute); no errors in the SMART log; the short self-test from
       Preflight passed. Re-run after the first nightly backup and compare.
-- [ ] **Force the grub/shim test instead of waiting for an upgrade:**
+      Re-run 2026-11-10 12:49 UTC, after the first nightly backup: health
+      PASSED; the same counters all still 0; `Power_On_Hours` 616,
+      `Power_Cycle_Count` 6, `Temperature_Celsius` 40, `Wear_Leveling_Count`
+      0, `Total_LBAs_Written` 9551 (up from 8635); no errors in the SMART
+      log; `journalctl -k` clean of ata/I/O/reset lines since the swap.
+- [x] **Force the grub/shim test instead of waiting for an upgrade:**
       `sudo apt-get install --reinstall grub-efi-amd64-signed shim-signed`.
       Then `efibootmgr` still has the PNY's `ubuntu` entry first in
       `BootOrder`, `sudo debconf-show grub-efi-amd64 | grep install_devices`
       is still the PNY's PARTUUID, and `/boot/efi/EFI/ubuntu/` has
       `shimx64.efi` and `grubx64.efi`. This is the real test of the debconf
       fix, and a real upgrade later should behave the same.
-- [ ] **Reboot once more** (`sudo reboot`), unattended. It comes back on
+      Done 2026-11-10 12:50 UTC (apt history confirms the reinstall):
+      `BootOrder` starts with `0001` Ubuntu on the PNY's ESP (PARTUUID
+      `eff7cf51`), `install_devices` is that same PARTUUID, and
+      `/boot/efi/EFI/ubuntu/` has fresh `shimx64.efi` and `grubx64.efi`.
+- [x] **Reboot once more** (`sudo reboot`), unattended. It comes back on
       `BootCurrent: 0001`, `docker ps` matches the Preflight list, and
       `systemctl --failed` is empty. Doing it after the grub reinstall makes
       it the proof that the reinstall didn't break the boot path.
-- [ ] Undo the console changes from Rehearsal reboot:
+      Done 2026-11-10 ~13:12 UTC, after the grub reinstall: `BootCurrent: 0001`,
+      `systemctl --failed` empty, 17 containers up (the Preflight 15 plus
+      bugsink x2 deployed since; `nikke-serve-1` took a few minutes because
+      `nikke.service` rebuilds its image on start). No ata or I/O errors in the
+      boot journal. It was a warm reboot, so the RTC issue (`9f3a6c94`) wasn't
+      exercised.
+- [x] Undo the console changes from Rehearsal reboot:
       `sudo systemctl revert emergency.service rescue.service` (removes all
       local overrides on those units; ours are the only ones, there were none
       on 2026-10-16),
       `sudo rm /etc/default/grub.d/99-disk-swap.cfg && sudo update-grub`.
       Keep the 5s firmware timeout if you like it.
-- [ ] Then re-enable everything paused in Preflight
+      Done 2026-11-10.
+- [x] Then re-enable everything paused in Preflight
       (`sudo systemctl enable --now ...` for the same list). One
       unattended-upgrades run and the first Saturday prune don't gate Grow,
       but check them when they happen: they're the slow part of the debconf
       test and can't be forced.
-- [ ] After this, the reverse-`pvmove` rollback is deliberately given up.
+      Done 2026-11-10: `apt-daily.timer`, `apt-daily-upgrade.timer` and
+      `unattended-upgrades` re-enabled; `docker-prune.timer` was already back
+      (relinked by path 2026-11-09). Still to watch: the first unattended-upgrades
+      run and the first Saturday prune (2026-11-14).
+- [x] After this, the reverse-`pvmove` rollback is deliberately given up.
+      Given up 2026-11-10.
 
 ### Disk monitor mounts
 
@@ -715,71 +740,92 @@ Docker split.
       that task. Done: the ssh user is now `DISK_MONITOR_SSH_USER` (unset
       by default), and an ssh failure prints an alert and exits 1. The
       monitor still has no scheduler; that's a separate decision.
-- [ ] `uv run pytest tests/homelab/test_disk_monitor.py`, deploy
+- [x] `uv run pytest tests/homelab/test_disk_monitor.py`, deploy
       `disk-hygiene` (for `disk-report.sh`), README says which mounts are
       watched.
+      Done 2026-11-10: 40 tests pass, and picklelab already runs the current
+      `disk-report` and `disk_monitor.py` (`df947d3`), so no redeploy was needed.
 
 ### Docker split
 
 Second, short downtime for Docker only (the host stays up). Taskwarrior
 `b584df49`.
 
+Scripted: `homelab/scripts/disk-swap/docker-split.sh` (`seed`, then `cutover`,
+then `cleanup` a day later) does the steps below, rerunnable, and the
+checklist stays as the reference for what each phase does.
+
 Why after the swap and not folded into it: creating LVs on the PNY breaks the
 reverse-`pvmove` rollback, and the split's own downtime is minutes with a
 pre-seeded rsync. A second short window beats losing the escape hatch during
 the riskiest part.
 
-- [ ] `sudo lvcreate -L 150G -n containerd vg0 && sudo mkfs.ext4 /dev/vg0/containerd`;
+- [x] `sudo lvcreate -L 150G -n containerd vg0 && sudo mkfs.ext4 /dev/vg0/containerd`;
       same with `-L 30G -n ci-docker`.
-- [ ] Pre-seed while running: mount each at `/mnt/<name>`,
+- [x] Pre-seed while running: mount each at `/mnt/<name>`,
       `sudo rsync -aHAX --numeric-ids /srv/containerd/ /mnt/containerd/`
       (and ci-docker). Inconsistent copy, the final pass fixes it. The
       trailing slashes mean rsync also copies the source dir's owner and mode
       onto the new filesystem's root.
-- [ ] Stop everything that writes there (**review focus #4**):
+- [x] Stop everything that writes there (**review focus #4**):
       `sudo systemctl stop docker-prune.timer backup.timer` (backup.timer is
       running again since Swap; re-enable both after the split), the systemd units for the compose stacks,
       `sudo systemctl stop docker docker.socket containerd`, and
       `sudo systemctl stop user@2000.service`.
-- [ ] Immediately before the final pass, check that `pgrep -a containerd`,
+- [x] Immediately before the final pass, check that `pgrep -a containerd`,
       `pgrep -u ci -a`, and `pgrep -a dockerd` all come back empty. Anything
       running there means stop again, don't copy.
-- [ ] Final pass: same rsync with `--delete` (this also removes the new
+- [x] Final pass: same rsync with `--delete` (this also removes the new
       filesystems' `lost+found`, which is harmless).
-- [ ] Unmount `/mnt/*`, `mv /srv/containerd /srv/containerd.old` (same for
+- [x] Unmount `/mnt/*`, `mv /srv/containerd /srv/containerd.old` (same for
       ci-docker), `mkdir` the empty mountpoints and `sudo chattr +i` them,
       so nothing can write into them while they're unmounted. The immutable
       flag is on the empty directory underneath. Mounting the LV over it
       still works, and writes go to the LV. `sudo chattr -i` undoes it if the
       directory ever needs changing.
-- [ ] fstab lines by `/dev/disk/by-id/dm-uuid-LVM-*` (match the existing
+- [x] fstab lines by `/dev/disk/by-id/dm-uuid-LVM-*` (match the existing
       style), **no `nofail`**. Then `sudo systemctl daemon-reload` and
       `sudo mount -a`.
-- [ ] **Review focus #8:** make the services require their mounts, so a
+- [x] **Review focus #8:** make the services require their mounts, so a
       missing LV means the service doesn't start (instead of starting on the
       empty dir), and the box still boots with ssh:
       - `sudo systemctl edit containerd.service` and `docker.service`: add
         `[Unit]` `RequiresMountsFor=/srv/containerd`
       - `sudo systemctl edit user@2000.service`: add
         `RequiresMountsFor=/srv/ci-docker`
-- [ ] Gate, not just a look: `stat -c '%U:%G %a' /srv/containerd /srv/containerd.old /srv/ci-docker /srv/ci-docker.old`
+- [x] Gate, not just a look: `stat -c '%U:%G %a' /srv/containerd /srv/containerd.old /srv/ci-docker /srv/ci-docker.old`
       must match pairwise (`/srv/ci-docker` owned by `ci`). Fix before
       starting anything.
-- [ ] Start things back up (`user@2000.service`, docker, the service units,
+Run 2026-11-10 with `docker-split.sh` (`seed`, then `cutover` at ~14:31 UTC).
+Docker was down a few minutes. Result: both LVs mounted, `/srv/ci-docker` is
+`ci:ci`, 17 containers back (same as before), `systemctl --failed` empty.
+`resume` stopped at `open-webui`, which needs `openclaw`'s network and was
+started before it; the rest was started by hand, and the script now retries
+failed units once.
+
+- [x] Start things back up (`user@2000.service`, docker, the service units,
       the timers), compare `docker ps` to the Preflight list, and run a CI
       build to prove the rootless daemon works.
-- [ ] After a day of normal running: `sudo rm -rf /srv/containerd.old /srv/ci-docker.old`.
+- [x] After a day of normal running: `sudo rm -rf /srv/containerd.old /srv/ci-docker.old`.
       **Destructive.** Guard: `findmnt /srv/containerd /srv/ci-docker` shows
       both LVs mounted, and Docker and CI have run fine for that day. Safe
       because these are the pre-split copies. The live data is on the LVs.
+      Done 2026-11-12 with `docker-split.sh cleanup`: `/srv` went from 51G
+      to 11G used.
 
 ### Grow
 
 Online, no downtime.
 
-- [ ] `sudo lvextend -r -L 50G vg0/root` and `sudo lvextend -r -L 100G vg0/srv`
+- [x] `sudo lvextend -r -L 50G vg0/root` and `sudo lvextend -r -L 100G vg0/srv`
       (`-r` resizes the ext4 too).
-- [ ] `sudo vgs` shows ~600G free; `disk-report` looks like the target layout table.
+      Done 2026-11-10 ~14:00 UTC: root 30G to 50G, srv 70G to 100G, both online.
+- [x] `sudo vgs` shows ~600G free; `disk-report` looks like the target layout table.
+      `vgs` shows 779.48G free, not ~600G, because the `containerd` (150G) and
+      `ci-docker` (30G) LVs from Docker split don't exist yet. `/srv` is 54%
+      (51G of 99G), `/` 17%. `disk-report`'s filesystem table lists `/srv` three
+      times, since `/srv/containerd` and `/srv/ci-docker` are still plain
+      directories and `df` reports their parent; that goes away at Docker split.
 
 ### Second backup target
 
@@ -787,22 +833,42 @@ The old SanDisk becomes a second local restic repo (`639457b8`'s last part).
 Small enough to fold in here, but its details belong to the backup service,
 so it gets its own PR touching `homelab/services/backup/`.
 
-- [ ] Plug the Ugreen case in. `lsblk` shows the SanDisk with its old
+- [x] Plug the Ugreen case in. `lsblk` shows the SanDisk with its old
       partitions and no LVM label (the `pvremove` in Migrate LVM).
-- [ ] Re-set `OLD`: in the enclosure, the SanDisk is a `usb-...` link now,
+      Done by 2026-11-12, when the disk was provisioned (see the last
+      Destructive item).
+- [x] Re-set `OLD`: in the enclosure, the SanDisk is a `usb-...` link now,
       not the `ata-SanDisk_...` one from before. Guard:
       `lsblk -dno SIZE,TRAN "$OLD"` shows `111.8G usb`,
       `lsblk -o NAME,MOUNTPOINTS "$OLD"` shows nothing mounted, and
       `sudo pvs` doesn't list it. Safe because
       the SanDisk has held nothing since Migrate LVM, and the guard rules out
       pointing at the PNY (931.5G, sata).
-- [ ] **Destructive:** `sudo wipefs -a "$OLD"` (erases the old partition
-      table and filesystem signatures), then a single GPT partition, ext4, `nofail` fstab
-      mount by UUID (mountpoint up to the backup PR). `nofail` is right here,
+      The same guard is in "Before you start" in
+      `docs/runbooks/provision-backup-sandisk.md`.
+- [x] **Destructive:** `sudo wipefs -a "$OLD"` (erases the old partition
+      table and filesystem signatures), then a single GPT partition and ext4
+      (no LVM: one small disk, nothing to span or grow into). `nofail` fstab
+      mount by UUID, with `x-systemd.device-timeout=10`. `nofail` is right here,
       unlike the Docker LVs: it's an external disk, and a missing backup
       target shouldn't block boot.
+      Done 2026-11-12: one ext4 partition (110G), UUID
+      `b61cd797-9351-42e6-a0f8-ec194eea9077`, `nofail` fstab line, no failed
+      units. `partprobe` isn't installed on picklelab, so the runbook uses
+      `blockdev --rereadpt` instead.
+- [x] **Mountpoint outside `/srv`** (`/mnt/backup-sandisk`, decided 2026-11-10).
+      The point of this disk is isolation: a full `/srv` or a dead PNY must not
+      take the second copy with it, so it can't live under `/srv`. `mkdir` the
+      empty directory and `sudo chattr +i` it before mounting, so an unmounted
+      disk means a failed write, not a quiet backup into `/`. The backup
+      script checks `mountpoint -q` before writing to the second repo and
+      alerts if it's missing, without failing the primary backup.
+      Done 2026-11-12: mounted at `/mnt/backup-sandisk` with an immutable
+      mountpoint. The unmounted-write and unplugged-reboot checks have not
+      been run. The `mountpoint -q` guard belongs to the backup PR below.
 - [ ] Second repo + schedule per `homelab/services/backup/README.md`; that
-      PR owns the details.
+      PR owns the details. The same PR adds `/mnt/backup-sandisk` to the disk
+      monitor's `FILESYSTEMS` (`9fd7f741`).
 
 ## Rollback
 
