@@ -20,6 +20,7 @@
 		"tag:homelab": ["autogroup:admin"], // picklelab, replaces tag:server
 		"tag:webhost": ["autogroup:admin"], // impressed-hosting
 		"tag:jumpbox": ["autogroup:admin"], // seapickle
+		"tag:skift":   ["autogroup:admin"], // skift's own tsnet node on picklelab (homelab/services/skift)
 	},
 
 	"nodeAttrs": [
@@ -34,6 +35,12 @@
 		{"src": ["*"], "dst": ["*"], "ip": ["*"]},
 
 		{"src": ["tag:ci-agent"], "dst": ["tag:ci"], "ip": ["tcp:9000"]},
+
+		// prep-live-policy: skift's deploy.sh checks /healthz over the tailnet.
+		// skift is its own node (tsnet), so nothing on picklelab reaches it on
+		// localhost. Inert under the wildcard above; it is the grant that
+		// survives once default-deny lands.
+		{"src": ["tag:homelab"], "dst": ["tag:skift"], "ip": ["tcp:80"]},
 
 		// Allow users in "group:example" to access "tag:example", but only from
 		// devices that are running macOS and have enabled Tailscale client auto-updating.
@@ -113,13 +120,11 @@
 	],
 
 	// Test access rules every time they're saved.
-	// "tests": [
-	//  	{
-	//  		"src": "alice@example.com",
-	//  		"accept": ["tag:example"],
-	//  		"deny": ["100.101.102.103:443"],
-	//  	},
-	// ],
+	"tests": [
+		// picklelab's skift health check, which must keep working once the
+		// wildcard grant goes away.
+		{"src": "tag:homelab", "accept": ["tag:skift:80"]},
+	],
 	"acls": [
 		{
 			"action": "accept",

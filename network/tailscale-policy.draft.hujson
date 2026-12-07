@@ -13,6 +13,7 @@
 
 		// Internal: in the house, not addressable from the internet.
 		"tag:homelab":  ["autogroup:admin"], // picklelab: hosts the production svc:*
+		"tag:skift":    ["autogroup:admin"], // skift's own tsnet node on picklelab (homelab/services/skift)
 
 		// Public-facing: the internet can talk to these.
 		"tag:ci":       ["autogroup:admin"], // woodpecker sidecar, the one Funnel node
@@ -59,9 +60,12 @@
 		// keeping CI off these paths needs a host firewall rule (ADR 0005).
 		{"src": ["tag:homelab"], "dst": ["tag:ci"], "ip": ["tcp:443"]},
 		{"src": ["tag:homelab"], "dst": ["svc:brineworks", "svc:taskchampion", "svc:bugsink", "svc:openwebui"], "ip": ["tcp:443"]},
+		// skift's deploy.sh checks /healthz over the tailnet. skift is its own
+		// node (tsnet), so nothing on picklelab reaches it on localhost.
+		{"src": ["tag:homelab"], "dst": ["tag:skift"], "ip": ["tcp:80"]},
 
 		// Deliberately absent: outbound grants for tag:ci, tag:webhost,
-		// tag:devhost, tag:jumpbox and tag:thicket-second-brain. Those
+		// tag:devhost, tag:jumpbox, tag:thicket-second-brain and tag:skift. Those
 		// identities start nothing over the tailnet.
 	],
 
@@ -119,8 +123,8 @@
 	"tests": [
 		{
 			"src": "tag:homelab",
-			"accept": ["tag:ci:443", "svc:brineworks:443", "svc:taskchampion:443", "svc:bugsink:443",
-			           "svc:openwebui:443"],
+			"accept": ["tag:ci:443", "tag:skift:80", "svc:brineworks:443", "svc:taskchampion:443",
+			           "svc:bugsink:443", "svc:openwebui:443"],
 			"deny": ["tag:ci:9000", "tag:ci-agent:22", "tag:devhost:22", "tag:jumpbox:22",
 			         "tag:webhost:22", "tag:webhost:443", "tag:thicket-second-brain:443",
 			         "tag:thicket-bridge:443", "svc:nikke:443", "svc:openclaw:443",
@@ -131,63 +135,74 @@
 			"src": "tag:ci",
 			"deny": ["tag:homelab:22", "tag:ci-agent:22", "tag:devhost:22", "tag:jumpbox:22",
 			         "tag:webhost:22", "tag:webhost:443", "tag:thicket-second-brain:443",
-			         "tag:thicket-bridge:443", "svc:brineworks:443", "svc:bugsink:443", "svc:nikke:443",
-			         "svc:openclaw:443", "svc:openclaw-widgets:443", "svc:openwebui:443",
-			         "svc:taskchampion:443", "svc:brineworks-dev:443", "svc:openclaw-dev:443",
-			         "svc:openclaw-widgets-dev:443"],
+			         "tag:thicket-bridge:443", "tag:skift:80", "svc:brineworks:443", "svc:bugsink:443",
+			         "svc:nikke:443", "svc:openclaw:443", "svc:openclaw-widgets:443",
+			         "svc:openwebui:443", "svc:taskchampion:443", "svc:brineworks-dev:443",
+			         "svc:openclaw-dev:443", "svc:openclaw-widgets-dev:443"],
 		},
 		{
 			"src": "tag:ci-agent",
 			"accept": ["tag:ci:9000"],
 			"deny": ["tag:homelab:22", "tag:ci:443", "tag:devhost:22", "tag:jumpbox:22",
 			         "tag:webhost:22", "tag:webhost:443", "tag:thicket-second-brain:443",
-			         "tag:thicket-bridge:443", "svc:brineworks:443", "svc:bugsink:443", "svc:nikke:443",
-			         "svc:openclaw:443", "svc:openclaw-widgets:443", "svc:openwebui:443",
-			         "svc:taskchampion:443", "svc:brineworks-dev:443", "svc:openclaw-dev:443",
-			         "svc:openclaw-widgets-dev:443"],
+			         "tag:thicket-bridge:443", "tag:skift:80", "svc:brineworks:443", "svc:bugsink:443",
+			         "svc:nikke:443", "svc:openclaw:443", "svc:openclaw-widgets:443",
+			         "svc:openwebui:443", "svc:taskchampion:443", "svc:brineworks-dev:443",
+			         "svc:openclaw-dev:443", "svc:openclaw-widgets-dev:443"],
 		},
 		{
 			"src": "tag:webhost",
 			"deny": ["tag:homelab:22", "tag:ci:443", "tag:ci:9000", "tag:ci-agent:22", "tag:devhost:22",
 			         "tag:jumpbox:22", "tag:thicket-second-brain:443", "tag:thicket-bridge:443",
-			         "svc:brineworks:443", "svc:bugsink:443", "svc:nikke:443", "svc:openclaw:443",
-			         "svc:openclaw-widgets:443", "svc:openwebui:443", "svc:taskchampion:443",
-			         "svc:brineworks-dev:443", "svc:openclaw-dev:443", "svc:openclaw-widgets-dev:443"],
+			         "tag:skift:80", "svc:brineworks:443", "svc:bugsink:443", "svc:nikke:443",
+			         "svc:openclaw:443", "svc:openclaw-widgets:443", "svc:openwebui:443",
+			         "svc:taskchampion:443", "svc:brineworks-dev:443", "svc:openclaw-dev:443",
+			         "svc:openclaw-widgets-dev:443"],
 		},
 		{
 			"src": "tag:devhost",
 			"deny": ["tag:homelab:22", "tag:ci:443", "tag:ci:9000", "tag:ci-agent:22", "tag:jumpbox:22",
 			         "tag:webhost:22", "tag:webhost:443", "tag:thicket-second-brain:443",
-			         "tag:thicket-bridge:443", "svc:brineworks:443", "svc:bugsink:443", "svc:nikke:443",
-			         "svc:openclaw:443", "svc:openclaw-widgets:443", "svc:openwebui:443",
-			         "svc:taskchampion:443", "svc:brineworks-dev:443", "svc:openclaw-dev:443",
-			         "svc:openclaw-widgets-dev:443"],
+			         "tag:thicket-bridge:443", "tag:skift:80", "svc:brineworks:443", "svc:bugsink:443",
+			         "svc:nikke:443", "svc:openclaw:443", "svc:openclaw-widgets:443",
+			         "svc:openwebui:443", "svc:taskchampion:443", "svc:brineworks-dev:443",
+			         "svc:openclaw-dev:443", "svc:openclaw-widgets-dev:443"],
 		},
 		{
 			"src": "tag:jumpbox",
 			"deny": ["tag:homelab:22", "tag:ci:443", "tag:ci:9000", "tag:ci-agent:22", "tag:devhost:22",
 			         "tag:webhost:22", "tag:webhost:443", "tag:thicket-second-brain:443",
-			         "tag:thicket-bridge:443", "svc:brineworks:443", "svc:bugsink:443", "svc:nikke:443",
-			         "svc:openclaw:443", "svc:openclaw-widgets:443", "svc:openwebui:443",
-			         "svc:taskchampion:443", "svc:brineworks-dev:443", "svc:openclaw-dev:443",
-			         "svc:openclaw-widgets-dev:443"],
+			         "tag:thicket-bridge:443", "tag:skift:80", "svc:brineworks:443", "svc:bugsink:443",
+			         "svc:nikke:443", "svc:openclaw:443", "svc:openclaw-widgets:443",
+			         "svc:openwebui:443", "svc:taskchampion:443", "svc:brineworks-dev:443",
+			         "svc:openclaw-dev:443", "svc:openclaw-widgets-dev:443"],
 		},
 		{
 			"src": "tag:thicket-bridge",
 			"accept": ["tag:thicket-second-brain:443"],
 			"deny": ["tag:homelab:22", "tag:ci:443", "tag:ci:9000", "tag:ci-agent:22", "tag:devhost:22",
-			         "tag:jumpbox:22", "tag:webhost:22", "tag:webhost:443", "svc:brineworks:443",
-			         "svc:bugsink:443", "svc:nikke:443", "svc:openclaw:443", "svc:openclaw-widgets:443",
-			         "svc:openwebui:443", "svc:taskchampion:443", "svc:brineworks-dev:443",
-			         "svc:openclaw-dev:443", "svc:openclaw-widgets-dev:443"],
+			         "tag:jumpbox:22", "tag:webhost:22", "tag:webhost:443", "tag:skift:80",
+			         "svc:brineworks:443", "svc:bugsink:443", "svc:nikke:443", "svc:openclaw:443",
+			         "svc:openclaw-widgets:443", "svc:openwebui:443", "svc:taskchampion:443",
+			         "svc:brineworks-dev:443", "svc:openclaw-dev:443", "svc:openclaw-widgets-dev:443"],
 		},
 		{
 			"src": "tag:thicket-second-brain",
 			"deny": ["tag:homelab:22", "tag:ci:443", "tag:ci:9000", "tag:ci-agent:22", "tag:devhost:22",
 			         "tag:jumpbox:22", "tag:webhost:22", "tag:webhost:443", "tag:thicket-bridge:443",
-			         "svc:brineworks:443", "svc:bugsink:443", "svc:nikke:443", "svc:openclaw:443",
-			         "svc:openclaw-widgets:443", "svc:openwebui:443", "svc:taskchampion:443",
-			         "svc:brineworks-dev:443", "svc:openclaw-dev:443", "svc:openclaw-widgets-dev:443"],
+			         "tag:skift:80", "svc:brineworks:443", "svc:bugsink:443", "svc:nikke:443",
+			         "svc:openclaw:443", "svc:openclaw-widgets:443", "svc:openwebui:443",
+			         "svc:taskchampion:443", "svc:brineworks-dev:443", "svc:openclaw-dev:443",
+			         "svc:openclaw-widgets-dev:443"],
+		},
+		{
+			"src": "tag:skift",
+			"deny": ["tag:homelab:22", "tag:ci:443", "tag:ci:9000", "tag:ci-agent:22", "tag:devhost:22",
+			         "tag:jumpbox:22", "tag:webhost:22", "tag:webhost:443",
+			         "tag:thicket-second-brain:443", "tag:thicket-bridge:443", "svc:brineworks:443",
+			         "svc:bugsink:443", "svc:nikke:443", "svc:openclaw:443", "svc:openclaw-widgets:443",
+			         "svc:openwebui:443", "svc:taskchampion:443", "svc:brineworks-dev:443",
+			         "svc:openclaw-dev:443", "svc:openclaw-widgets-dev:443"],
 		},
 	],
 
