@@ -45,6 +45,12 @@ DEVICES_URL = "https://api.tailscale.com/api/v2/tailnet/-/devices"
 PERSONAL_OSES = {"macOS", "iOS"}
 EXPIRY_SOON_DAYS = 14
 
+# Untagged on purpose: a person's device whatever its OS. kenny-chen is a VM on
+# the laptop that runs operations as the owner, so it stays a member device
+# (see the "kenny-chen stays a person" decision in
+# docs/plans/2026-11-11-tailnet-policy-review.md).
+PERSONAL_HOSTNAMES = {"kenny-chen"}
+
 
 def get_access_token() -> str:
     client_id = os.environ["TAILSCALE_OAUTH_CLIENT_ID"]
@@ -79,6 +85,8 @@ def classify(device: dict) -> str:
     if device.get("keyExpiryDisabled"):
         return "infra_untagged"
     if device.get("os") in PERSONAL_OSES:
+        return "personal"
+    if (device.get("name") or "").split(".")[0] in PERSONAL_HOSTNAMES:
         return "personal"
     return "unknown"
 

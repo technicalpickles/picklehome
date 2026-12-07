@@ -113,7 +113,7 @@ services:
       - TS_AUTHKEY=${TS_AUTHKEY}          # reusable, tagged auth key; in the filtered .env
       - TS_STATE_DIR=/var/lib/tailscale   # node identity persists across recreates
       - TS_USERSPACE=false                # kernel/TUN mode: required for arbitrary UDP
-      - TS_EXTRA_ARGS=--advertise-tags=tag:server
+      - TS_EXTRA_ARGS=--advertise-tags=tag:<name>  # its own tag (docs/adr/0005), declared in network/tailscale-policy*.hujson
     volumes:
       - /srv/data/<name>/ts-state:/var/lib/tailscale
     devices:

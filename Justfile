@@ -307,6 +307,18 @@ tailscale-dns:
 tailscale-audit *ARGS:
     uv run --with requests --with python-dotenv network/tailscale_audit.py {{ARGS}}
 
+# Copy the live tailnet policy into network/tailscale-policy.hujson (read-only, uses Tailscale API)
+tailscale-policy-fetch:
+    uv run --with requests --with python-dotenv network/tailscale_policy.py fetch
+
+# Validate policy files and run their tests against Tailscale (default: the policy; applies nothing)
+tailscale-policy-validate *FILES:
+    uv run --with requests --with python-dotenv network/tailscale_policy.py validate {{FILES}}
+
+# Print a policy file with the owner's login filled in, ready for the admin console (pipe to pbcopy)
+tailscale-policy-render FILE="network/tailscale-policy.hujson":
+    @uv run --with requests --with python-dotenv network/tailscale_policy.py render {{FILE}}
+
 # Aladdin garage door: just garage auth | status | open | close
 garage *ARGS:
     uv run python garage/garage_cli.py {{ARGS}}

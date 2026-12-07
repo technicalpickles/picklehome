@@ -10,7 +10,7 @@ This deploy is a **migration** from `pickleclaw` (an OrbStack-VM spike on the Ma
 
 ### Tailscale admin
 
-- `tag:server` applied to picklelab (same as the other HTTPS services).
+- `tag:homelab` applied to picklelab (same as the other HTTPS services).
 - HTTPS enabled on the tailnet.
 - **Define the Service before the first deploy** — `tailscale serve --service=svc:openclaw` on the host has nothing to attach a pending-host-approval to until the Service exists in the admin console; it won't create one for you. At [Tailscale Services](https://login.tailscale.com/admin/services), click "Define Service": Name `openclaw`, Ports `443`. Same gotcha as `taskchampion`'s original setup — see its README/impl doc if this needs re-deriving later.
 - **Optional, only if you want widgets (`show_widget`/MCP Apps) to work:** define a SECOND Service the same way — Name `openclaw-widgets`, Ports `443` — then set `OPENCLAW_WIDGETS_HOST` (see below). See "Widget sandbox host" for why this needs its own Service instead of reusing `svc:openclaw`.

@@ -13,7 +13,7 @@ When a site or service is slow, timing out, or "broken" (especially Cloudflare-h
 - **Tailnet suffix:** `tail2023b7.ts.net` (verify with `tailscale status --json | jq -r '.CurrentTailnet.MagicDNSSuffix'`)
 - **Service hostnames:** `<service-name>.tail2023b7.ts.net`, fronted by Tailscale Services on picklelab. TLS terminated by `tailscaled`, proxied to a `127.0.0.1:<port>` container binding. No public DNS, no Caddy.
 - **Per-service hostname** is stored as `<SERVICE>_HOST` in 1Password (e.g. `op://picklehome/TaskChampion Sync/host`) and surfaced via `.env`.
-- **Beach house node:** `seapickle` (Raspberry Pi 3B+) is the Tailscale node and subnet router at the beach house; see `homelab/seapickle/README.md`.
+- **Beach house node:** `seapickle` (Raspberry Pi 3B+) is the Tailscale jump host at the beach house (no subnet routes); see `homelab/seapickle/README.md`.
 
 ## Python Tooling
 

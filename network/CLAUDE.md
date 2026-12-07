@@ -24,7 +24,7 @@ Diagnose **top-down**; stop at the layer that's actually failing. Don't open wit
 - `unifi_cli.py api get|put` paths are relative to `/proxy/network/api/s/default`; omit that prefix.
 - UniFi's `rssi` field is a normalized 0–95 scale, NOT dBm. Use `signal` for real diagnostics.
 
-Tailscale: `just tailscale` wraps `tailscale status`, and `just tailscale-audit` is the read-only key-expiry check (its docstring has the rules). `TOPOLOGY.md` has the device table.
+Tailscale: `just tailscale` wraps `tailscale status`, and `just tailscale-audit` is the read-only key-expiry check (its docstring has the rules). `TOPOLOGY.md` has the device table. `tailscale-policy.hujson` is a copy of the live policy (the admin console is still the source of truth): refresh it with `just tailscale-policy-fetch`, and check it with `just tailscale-policy-validate`, which runs its tests on Tailscale's side without applying anything. Tests that need a person as their source use the placeholder `OWNER_LOGIN` so the owner's login stays out of this public repo; `just tailscale-policy-render | pbcopy` fills it in for pasting into the console.
 
 ## Reference
 
