@@ -82,22 +82,14 @@ Order matters. Steps 1 to 3 come before the branch merges.
 
 ### 1. Tailnet policy
 
-picklehome does not keep the tailnet policy (other services' policy additions are drafted in their READMEs and applied in the admin console). This is the draft for `https://login.tailscale.com/admin/acls`. Not applied.
+The tailnet policy lives in `network/tailscale-policy.hujson`, a copy of the live policy that the admin console still owns. skift's additions are on the `tailnet-policy-review` branch, which passes `just tailscale-policy-validate`:
 
-```diff
- "tagOwners": {
-+  "tag:skift": ["<same owners as tag:ci>"],
- },
- "grants": [
-+  // The Mac (laptop CLI and brined-almanac) reaches skift. Replace src with however the
-+  // Mac is identified in this policy (user, or a tag).
-+  { "src": ["<the Mac>"], "dst": ["tag:skift"], "ip": ["tcp:80"] },
-+  // picklelab's deploy health check.
-+  { "src": ["tag:server"], "dst": ["tag:skift"], "ip": ["tcp:80"] },
- ]
-```
+- `tag:skift` in `tagOwners`, so the auth key in step 2 can carry it.
+- A grant from `tag:homelab` (picklelab) to `tag:skift` on `tcp:80`, for `deploy.sh`'s health check, with an accept test.
 
-Check the live policy for an existing wildcard grant (`*` to `*`) first. If one is active these grants are redundant until the wildcard goes. Port 80 is skift's default tailnet port; native MCP over TLS (443) is off and not enabled here.
+Save that branch's `network/tailscale-policy.hujson` in the admin console at `https://login.tailscale.com/admin/acls` (`just tailscale-policy-render | pbcopy` from that branch fills in the owner placeholder). The live wildcard grant (`*` to `*`) still lets every node in, so the new grant changes nothing until default-deny lands; it's the one that keeps the health check working after.
+
+The Mac needs no grant of its own. It's untagged, so it reaches skift under the wildcard today and under the draft's `autogroup:member` grant later. Port 80 is skift's default tailnet port; native MCP over TLS (443) is off and not enabled here.
 
 ### 2. Auth key
 
