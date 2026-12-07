@@ -4,7 +4,7 @@ Date: 2026-11-11
 
 ## Status
 
-Proposed. It takes effect when the draft policy in `network/tailscale-policy.draft.hujson` is applied. Review and rollout: `docs/plans/2026-11-11-tailnet-policy-review.md`.
+Accepted. Applied to the live tailnet on 2026-12-07 (`network/tailscale-policy.hujson`). Review and rollout: `docs/plans/2026-11-11-tailnet-policy-review.md`.
 
 ## Context
 

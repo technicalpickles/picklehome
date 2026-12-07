@@ -117,9 +117,27 @@ four health-checked services. See A7 and the open item below.
 4. `flow-inventory`: record what tagged nodes actually connect to, over a longer window than the first pass.
 5. `tag-services`: add `tag:homelab` to picklelab before removing `tag:server`, so the host is never untagged. Tag the seven production services `tag:homelab`. Leave the three `-dev` services to the dev hosts.
 6. `tag-stragglers`: move impressed-hosting from `tag:server` to `tag:webhost` (it uses plain sshd; swapping one tag for another works from the console). Tag seapickle last, only after step 3, and confirm `ssh seapickle` works straight afterwards. After this nothing carries `tag:server`.
-7. `apply-default-deny`: save the draft with its tests in the console, then run the post-apply checks. Console revert is the rollback.
+7. `apply-default-deny`: save the draft with its tests in the console, then run the post-apply checks. Console revert is the rollback. Applied 2026-12-07; results in "Post-apply checks" below.
 8. `gitops-cutover`: once it has held, apply from git with `gitops-pusher` and a `policy_file` client, and turn on "prevent edits in the admin console". Steps in "GitOps cutover" below.
 9. `cleanup`: the dead device, the sidecar template in `homelab/services/README.md` that still advertises `tag:server`, and the docs drift in H7.
+
+### Post-apply checks
+
+Run 2026-12-07, right after the draft was saved in the console.
+
+| Check | Result |
+|---|---|
+| Live policy vs the draft | Same apart from the console's formatting. The live copy is committed as `tailscale-policy.hujson`. |
+| Laptop to the seven services | Same root codes as before tagging (brineworks 404, bugsink 302, nikke 200, openclaw 403, openclaw-widgets 404, openwebui 200, taskchampion 200), woodpecker 200. |
+| `host-state` health checks from picklelab | All five pass (brineworks `/health` 200, taskchampion 200, bugsink 302, openwebui 200, woodpecker `/healthz` 204). |
+| picklelab to nikke and openclaw | Still 200 and 403, though the draft grants neither. A host reaching its own Service is not policy-gated, so the deploy-script warnings predicted above do not happen. |
+| Funnel ingress | A GitHub webhook ping to Woodpecker returned 200. Ingress needs no grant, as the client code suggested. |
+| Remote agent to `woodpecker:9000` | Open. |
+| Remote agent to picklelab:22 and `svc:brineworks` | Blocked. Its packets leave the VM through the laptop (OrbStack NAT), but they do not inherit the laptop's access. The borrowed-identity worry is unfounded. |
+
+Not checked by the agent: `ssh seapickle` and `ssh impressed-hosting` (not on
+the agent's SSH relay allowlist), the thicket bridge to second-brain (no CLI
+on those nodes), and a full pipeline run (the next real push covers it).
 
 ### GitOps cutover
 

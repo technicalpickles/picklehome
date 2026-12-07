@@ -1,90 +1,95 @@
-// Example/default ACLs for unrestricted connections.
+// DRAFT. Not applied. The live policy is still hand-edited in the admin console.
+//
+// Review and rollout plan: docs/plans/2026-11-11-tailnet-policy-review.md
+// Why the tags look like this: docs/adr/0005-tailnet-tags-name-trust-zones.md
+// Backlog: taskwarrior 0b32e876-290b-4707-bbb7-2115b4607b00
+//
+// Shape: default-deny. Tailscale policy is allow-only, so "deny" means "no
+// grant matches". Everything a node needs has to be listed here.
 {
-	// Declare static groups of users. Use autogroups for all users or users with a specific role.
-	// "groups": {
-	//  	"group:example": ["alice@example.com", "bob@example.com"],
-	// },
-
-	// Define the tags which can be applied to devices and by which users.
 	"tagOwners": {
-		"tag:ci":                   ["autogroup:admin"],
-		"tag:ci-agent":             ["autogroup:admin"],
-		"tag:server":               ["autogroup:admin"],
+		// A tag names a trust zone. Trust decides what a node may host and who
+		// may rely on it. It does not widen what the node may reach.
+
+		// Internal: in the house, not addressable from the internet.
+		"tag:homelab": ["autogroup:admin"], // picklelab: hosts the production svc:*
+		"tag:skift":   ["autogroup:admin"], // skift's own tsnet node on picklelab (homelab/services/skift)
+
+		// Public-facing: the internet can talk to these.
+		"tag:ci":      ["autogroup:admin"], // woodpecker sidecar, the one Funnel node
+		"tag:webhost": ["autogroup:admin"], // impressed-hosting: public WordPress hosting
+
+		// Runs code nobody vetted.
+		"tag:ci-agent": ["autogroup:admin"], // remote Woodpecker agents
+		"tag:devhost":  ["autogroup:admin"], // dev VMs from homelab/devhost/new.sh; host the -dev services
+
+		// Remote foothold.
+		"tag:jumpbox": ["autogroup:admin"], // seapickle: inbound SSH only
+
+		// thicket: one tag per side of a single connection.
 		"tag:thicket-second-brain": ["autogroup:admin"],
 		"tag:thicket-bridge":       ["autogroup:admin"],
-		"tag:devhost":              ["autogroup:admin"],
-
-		// prep-live-policy: the trust-zone tags from the draft
-		// (docs/adr/0005-tailnet-tags-name-trust-zones.md). Nothing carries
-		// them yet, so declaring them changes no access.
-		"tag:homelab": ["autogroup:admin"], // picklelab, replaces tag:server
-		"tag:webhost": ["autogroup:admin"], // impressed-hosting
-		"tag:jumpbox": ["autogroup:admin"], // seapickle
-		"tag:skift":   ["autogroup:admin"], // skift's own tsnet node on picklelab (homelab/services/skift)
 	},
 
 	"nodeAttrs": [
+		// The only public ingress. Funnel config lives in
+		// homelab/services/woodpecker/funnel.json.
 		{"target": ["tag:ci"], "attr": ["funnel"]},
 	],
 
-	// Define grants that govern access for users, groups, autogroups, tags,
-	// Tailscale IP addresses, and subnet ranges.
 	"grants": [
-		// Allow all connections.
-		// Comment this section out if you want to define specific restrictions.
-		{"src": ["*"], "dst": ["*"], "ip": ["*"]},
+		// People reach everything. Tagged nodes are not members, so this is
+		// not the old wildcard: it covers user-owned devices only. An untagged
+		// machine signed in as the owner still counts as a person.
+		// kenny-chen is one on purpose: it runs operations the way the owner would.
+		{"src": ["autogroup:member"], "dst": ["*"], "ip": ["*"]},
 
+		// Remote Woodpecker agents dial the server's gRPC port.
 		{"src": ["tag:ci-agent"], "dst": ["tag:ci"], "ip": ["tcp:9000"]},
 
-		// prep-live-policy: skift's deploy.sh checks /healthz over the tailnet.
-		// skift is its own node (tsnet), so nothing on picklelab reaches it on
-		// localhost. Inert under the wildcard above; it is the grant that
-		// survives once default-deny lands.
+		// thicket bridge calls the second-brain MCP endpoint.
+		{
+			"src": ["tag:thicket-bridge"],
+			"dst": ["tag:thicket-second-brain"],
+			"ip":  ["tcp:443"],
+		},
+
+		// picklelab's host-state timer curls each of these health URLs every
+		// 5 minutes (homelab/services/host-state/sites.conf).
+		//
+		// Every container on picklelab leaves with picklelab's tailnet identity,
+		// the Woodpecker server and CI steps included. So each grant here is a
+		// grant to all of them. Keep this list short and name the caller for
+		// anything added. Policy cannot tell one process on a host from another;
+		// keeping CI off these paths needs a host firewall rule (ADR 0005).
+		{"src": ["tag:homelab"], "dst": ["tag:ci"], "ip": ["tcp:443"]},
+		{
+			"src": ["tag:homelab"],
+			"dst": ["svc:brineworks", "svc:taskchampion", "svc:bugsink", "svc:openwebui"],
+			"ip":  ["tcp:443"],
+		},
+		// skift's deploy.sh checks /healthz over the tailnet. skift is its own
+		// node (tsnet), so nothing on picklelab reaches it on localhost.
 		{"src": ["tag:homelab"], "dst": ["tag:skift"], "ip": ["tcp:80"]},
 
-		// Allow users in "group:example" to access "tag:example", but only from
-		// devices that are running macOS and have enabled Tailscale client auto-updating.
-		// {"src": ["group:example"], "dst": ["tag:example"], "ip": ["*"], "srcPosture":["posture:autoUpdateMac"]},
+		// Deliberately absent: outbound grants for tag:ci, tag:webhost,
+		// tag:devhost, tag:jumpbox, tag:thicket-second-brain and tag:skift. Those
+		// identities start nothing over the tailnet.
 	],
 
-	// Define postures that will be applied to all rules without any specific
-	// srcPosture definition.
-	// "defaultSrcPosture": [
-	//      "posture:anyMac",
-	// ],
-
-	// Define device posture rules requiring devices to meet
-	// certain criteria to access parts of your system.
-	// "postures": {
-	//      // Require devices running macOS, a stable Tailscale
-	//      // version and auto update enabled for Tailscale.
-	// 	"posture:autoUpdateMac": [
-	// 	    "node:os == 'macos'",
-	// 	    "node:tsReleaseTrack == 'stable'",
-	// 	    "node:tsAutoUpdate",
-	// 	],
-	//      // Require devices running macOS and a stable
-	//      // Tailscale version.
-	// 	"posture:anyMac": [
-	// 	    "node:os == 'macos'",
-	// 	    "node:tsReleaseTrack == 'stable'",
-	// 	],
-	// },
-
-	// Define users and devices that can use Tailscale SSH.
 	"ssh": [
-		// Allow all users to SSH into their own devices in check mode.
-		// Comment this section out if you want to define specific restrictions.
+		// Your own devices, re-auth on connect.
 		{
 			"action": "check",
 			"src":    ["autogroup:member"],
 			"dst":    ["autogroup:self"],
 			"users":  ["autogroup:nonroot", "root"],
 		},
-		// prep-live-policy: tagged nodes are not "self", so they need their own
-		// rule. seapickle runs Tailscale SSH, which takes over port 22 on its
-		// tailnet address, so without this rule tagging it tag:jumpbox cuts off
-		// SSH and only an on-site re-auth undoes it. Must be live before that.
+		// Tagged nodes are not "self", so they need their own rule. A tagged
+		// node that runs `tailscale set --ssh` is reachable ONLY through this
+		// rule: Tailscale takes over port 22 on the tailnet address, so sshd is
+		// no fallback. This rule must be live before such a node is tagged.
+		// seapickle is the one node that runs Tailscale SSH today.
 		{
 			"action": "check",
 			"src":    ["autogroup:member"],
@@ -93,43 +98,273 @@
 		},
 	],
 
-	// prep-live-policy: auto-approve Tailscale Services advertised by the
-	// hosts meant to serve them. Inert until services and hosts carry these
-	// tags (tag-services).
 	"autoApprovers": {
 		"services": {
-			"tag:homelab":              ["tag:homelab"],
+			// A tag key matches services that carry that tag. No service
+			// carried tag:homelab on 2026-11-11, so the production services
+			// have to be tagged for this line to apply.
+			"tag:homelab": ["tag:homelab"],
+
+			// Dev hosts serve the -dev copies (HOMELAB_SERVICE_SUFFIX=-dev in
+			// homelab/hosts/dev-identity.env).
 			"svc:brineworks-dev":       ["tag:devhost"],
 			"svc:openclaw-dev":         ["tag:devhost"],
 			"svc:openclaw-widgets-dev": ["tag:devhost"],
 		},
 	},
 
-	// prep-live-policy: the owner keeps SSH (check mode, non-root) to every
-	// tagged zone a person logs into, seapickle's tag:jumpbox above all.
-	// OWNER_LOGIN is a placeholder: `just tailscale-policy-render` fills in the
-	// real login for the console, and `just tailscale-policy-validate` does
-	// the same before sending. A failing test blocks the save.
+	// Run on every save. A failing test blocks the save.
+	//
+	// Generated from one allow table: every tag is tested against every other
+	// zone and every service, so a grant added by accident fails the save.
+	//
+	// What these tests cannot say:
+	// - They are about tags, not machines. A node that has not been retagged
+	//   yet is not covered, and an untagged node still counts as a person.
+	// - "tag:ci cannot reach X" is about the woodpecker identity. Woodpecker's
+	//   containers leave as picklelab, so read the tag:homelab test for them.
+	// - A deny for a service name that does not exist passes. Renaming a
+	//   service means updating these names.
+	// - A test source must be a login or a tag, so the owner's own network
+	//   access is asserted in the console copy only:
+	//     {"src": "<login>", "accept": ["tag:homelab:22", "tag:ci:443", "tag:jumpbox:22"]}
+	"tests": [
+		{
+			"src": "tag:homelab",
+			"accept": [
+				"tag:ci:443",
+				"tag:skift:80",
+				"svc:brineworks:443",
+				"svc:taskchampion:443",
+				"svc:bugsink:443",
+				"svc:openwebui:443",
+			],
+			"deny": [
+				"tag:ci:9000",
+				"tag:ci-agent:22",
+				"tag:devhost:22",
+				"tag:jumpbox:22",
+				"tag:webhost:22",
+				"tag:webhost:443",
+				"tag:thicket-second-brain:443",
+				"tag:thicket-bridge:443",
+				"svc:nikke:443",
+				"svc:openclaw:443",
+				"svc:openclaw-widgets:443",
+				"svc:brineworks-dev:443",
+				"svc:openclaw-dev:443",
+				"svc:openclaw-widgets-dev:443",
+			],
+		},
+		{
+			"src": "tag:ci",
+			"deny": [
+				"tag:homelab:22",
+				"tag:ci-agent:22",
+				"tag:devhost:22",
+				"tag:jumpbox:22",
+				"tag:webhost:22",
+				"tag:webhost:443",
+				"tag:thicket-second-brain:443",
+				"tag:thicket-bridge:443",
+				"tag:skift:80",
+				"svc:brineworks:443",
+				"svc:bugsink:443",
+				"svc:nikke:443",
+				"svc:openclaw:443",
+				"svc:openclaw-widgets:443",
+				"svc:openwebui:443",
+				"svc:taskchampion:443",
+				"svc:brineworks-dev:443",
+				"svc:openclaw-dev:443",
+				"svc:openclaw-widgets-dev:443",
+			],
+		},
+		{
+			"src":    "tag:ci-agent",
+			"accept": ["tag:ci:9000"],
+			"deny": [
+				"tag:homelab:22",
+				"tag:ci:443",
+				"tag:devhost:22",
+				"tag:jumpbox:22",
+				"tag:webhost:22",
+				"tag:webhost:443",
+				"tag:thicket-second-brain:443",
+				"tag:thicket-bridge:443",
+				"tag:skift:80",
+				"svc:brineworks:443",
+				"svc:bugsink:443",
+				"svc:nikke:443",
+				"svc:openclaw:443",
+				"svc:openclaw-widgets:443",
+				"svc:openwebui:443",
+				"svc:taskchampion:443",
+				"svc:brineworks-dev:443",
+				"svc:openclaw-dev:443",
+				"svc:openclaw-widgets-dev:443",
+			],
+		},
+		{
+			"src": "tag:webhost",
+			"deny": [
+				"tag:homelab:22",
+				"tag:ci:443",
+				"tag:ci:9000",
+				"tag:ci-agent:22",
+				"tag:devhost:22",
+				"tag:jumpbox:22",
+				"tag:thicket-second-brain:443",
+				"tag:thicket-bridge:443",
+				"tag:skift:80",
+				"svc:brineworks:443",
+				"svc:bugsink:443",
+				"svc:nikke:443",
+				"svc:openclaw:443",
+				"svc:openclaw-widgets:443",
+				"svc:openwebui:443",
+				"svc:taskchampion:443",
+				"svc:brineworks-dev:443",
+				"svc:openclaw-dev:443",
+				"svc:openclaw-widgets-dev:443",
+			],
+		},
+		{
+			"src": "tag:devhost",
+			"deny": [
+				"tag:homelab:22",
+				"tag:ci:443",
+				"tag:ci:9000",
+				"tag:ci-agent:22",
+				"tag:jumpbox:22",
+				"tag:webhost:22",
+				"tag:webhost:443",
+				"tag:thicket-second-brain:443",
+				"tag:thicket-bridge:443",
+				"tag:skift:80",
+				"svc:brineworks:443",
+				"svc:bugsink:443",
+				"svc:nikke:443",
+				"svc:openclaw:443",
+				"svc:openclaw-widgets:443",
+				"svc:openwebui:443",
+				"svc:taskchampion:443",
+				"svc:brineworks-dev:443",
+				"svc:openclaw-dev:443",
+				"svc:openclaw-widgets-dev:443",
+			],
+		},
+		{
+			"src": "tag:jumpbox",
+			"deny": [
+				"tag:homelab:22",
+				"tag:ci:443",
+				"tag:ci:9000",
+				"tag:ci-agent:22",
+				"tag:devhost:22",
+				"tag:webhost:22",
+				"tag:webhost:443",
+				"tag:thicket-second-brain:443",
+				"tag:thicket-bridge:443",
+				"tag:skift:80",
+				"svc:brineworks:443",
+				"svc:bugsink:443",
+				"svc:nikke:443",
+				"svc:openclaw:443",
+				"svc:openclaw-widgets:443",
+				"svc:openwebui:443",
+				"svc:taskchampion:443",
+				"svc:brineworks-dev:443",
+				"svc:openclaw-dev:443",
+				"svc:openclaw-widgets-dev:443",
+			],
+		},
+		{
+			"src":    "tag:thicket-bridge",
+			"accept": ["tag:thicket-second-brain:443"],
+			"deny": [
+				"tag:homelab:22",
+				"tag:ci:443",
+				"tag:ci:9000",
+				"tag:ci-agent:22",
+				"tag:devhost:22",
+				"tag:jumpbox:22",
+				"tag:webhost:22",
+				"tag:webhost:443",
+				"tag:skift:80",
+				"svc:brineworks:443",
+				"svc:bugsink:443",
+				"svc:nikke:443",
+				"svc:openclaw:443",
+				"svc:openclaw-widgets:443",
+				"svc:openwebui:443",
+				"svc:taskchampion:443",
+				"svc:brineworks-dev:443",
+				"svc:openclaw-dev:443",
+				"svc:openclaw-widgets-dev:443",
+			],
+		},
+		{
+			"src": "tag:thicket-second-brain",
+			"deny": [
+				"tag:homelab:22",
+				"tag:ci:443",
+				"tag:ci:9000",
+				"tag:ci-agent:22",
+				"tag:devhost:22",
+				"tag:jumpbox:22",
+				"tag:webhost:22",
+				"tag:webhost:443",
+				"tag:thicket-bridge:443",
+				"tag:skift:80",
+				"svc:brineworks:443",
+				"svc:bugsink:443",
+				"svc:nikke:443",
+				"svc:openclaw:443",
+				"svc:openclaw-widgets:443",
+				"svc:openwebui:443",
+				"svc:taskchampion:443",
+				"svc:brineworks-dev:443",
+				"svc:openclaw-dev:443",
+				"svc:openclaw-widgets-dev:443",
+			],
+		},
+		{
+			"src": "tag:skift",
+			"deny": [
+				"tag:homelab:22",
+				"tag:ci:443",
+				"tag:ci:9000",
+				"tag:ci-agent:22",
+				"tag:devhost:22",
+				"tag:jumpbox:22",
+				"tag:webhost:22",
+				"tag:webhost:443",
+				"tag:thicket-second-brain:443",
+				"tag:thicket-bridge:443",
+				"svc:brineworks:443",
+				"svc:bugsink:443",
+				"svc:nikke:443",
+				"svc:openclaw:443",
+				"svc:openclaw-widgets:443",
+				"svc:openwebui:443",
+				"svc:taskchampion:443",
+				"svc:brineworks-dev:443",
+				"svc:openclaw-dev:443",
+				"svc:openclaw-widgets-dev:443",
+			],
+		},
+	],
+
+	// Mirrors sshTests in tailscale-policy.hujson. OWNER_LOGIN is a placeholder:
+	// `just tailscale-policy-render` and `just tailscale-policy-validate` fill
+	// in the real login. A failing test blocks the save.
 	"sshTests": [
 		{
 			"src":   "OWNER_LOGIN",
 			"dst":   ["tag:jumpbox", "tag:devhost", "tag:webhost"],
 			"check": ["pickles"],
 			"deny":  ["root"],
-		},
-	],
-
-	// Test access rules every time they're saved.
-	"tests": [
-		// picklelab's skift health check, which must keep working once the
-		// wildcard grant goes away.
-		{"src": "tag:homelab", "accept": ["tag:skift:80"]},
-	],
-	"acls": [
-		{
-			"action": "accept",
-			"src":    ["tag:thicket-bridge"],
-			"dst":    ["tag:thicket-second-brain:443"],
 		},
 	],
 }
