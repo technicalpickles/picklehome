@@ -118,8 +118,44 @@ four health-checked services. See A7 and the open item below.
 5. `tag-services`: add `tag:homelab` to picklelab before removing `tag:server`, so the host is never untagged. Tag the seven production services `tag:homelab`. Leave the three `-dev` services to the dev hosts.
 6. `tag-stragglers`: move impressed-hosting from `tag:server` to `tag:webhost` (it uses plain sshd; swapping one tag for another works from the console). Tag seapickle last, only after step 3, and confirm `ssh seapickle` works straight afterwards. After this nothing carries `tag:server`.
 7. `apply-default-deny`: save the draft with its tests in the console, then run the post-apply checks. Console revert is the rollback.
-8. `gitops-cutover`: once it has held, apply from git with `gitops-pusher` and a `policy_file` client, and turn on "prevent edits in the admin console".
+8. `gitops-cutover`: once it has held, apply from git with `gitops-pusher` and a `policy_file` client, and turn on "prevent edits in the admin console". Steps in "GitOps cutover" below.
 9. `cleanup`: the dead device, the sidecar template in `homelab/services/README.md` that still advertises `tag:server`, and the docs drift in H7.
+
+### GitOps cutover
+
+Prepared 2026-12-07, not yet run. `.github/workflows/tailnet-policy.yml` runs
+`gitops-acl-action` (which wraps `gitops-pusher`): `test` on pull requests
+that touch `network/tailscale-policy.hujson`, `apply` on a push to main. It
+does nothing until the repo variable `TAILNET_GITOPS` is `true`.
+
+It authenticates with Tailscale federated identities (GitHub OIDC), so the
+repo stores no Tailscale secret. It renders `OWNER_LOGIN` with
+`tailscale_policy.py render --owner`, using the login from the
+`TAILNET_OWNER_LOGIN` secret, because it has no OAuth client to look the
+login up with.
+
+Run these after `apply-default-deny` has held:
+
+1. Promote the draft. `just tailscale-policy-fetch` turns the live copy into
+   the applied draft. Delete `tailscale-policy.draft.hujson` and remove it from
+   the `validate` default and from `test_committed_policies_carry_no_login`.
+2. In the admin console, under Trust credentials, add two OpenID Connect
+   identities with issuer `https://token.actions.githubusercontent.com`:
+   - test: subject `repo:technicalpickles/picklehome:pull_request`, scope `policy_file:read`
+   - apply: subject `repo:technicalpickles/picklehome:ref:refs/heads/main`, scope `policy_file`
+3. In the GitHub repo settings, add the variables `TS_GITOPS_TEST_CLIENT_ID`,
+   `TS_GITOPS_TEST_AUDIENCE`, `TS_GITOPS_APPLY_CLIENT_ID` and
+   `TS_GITOPS_APPLY_AUDIENCE`, the secret `TAILNET_OWNER_LOGIN`, and then
+   `TAILNET_GITOPS=true`.
+4. Open a pull request with a comment-only change to the policy file. The
+   `test` job must pass. Unverified so far: `tailnet: "-"` (the API's alias
+   for the caller's tailnet) working through `gitops-pusher`.
+5. Merge it. The `apply` job must pass, and a fetch afterwards must show no
+   diff apart from whitespace.
+6. Turn on "prevent edits in the admin console".
+
+Rollback under GitOps is a revert commit on main. Console revert is gone
+from this point on.
 
 **The seapickle lockout.** An earlier version of this rollout tagged seapickle
 before the new policy was applied. That would have locked it out:

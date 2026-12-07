@@ -17,7 +17,9 @@ tag, never an autogroup) name the tailnet owner as the placeholder
 OWNER_LOGIN, so the login never lands in this public repo. `fetch` swaps the
 owner's login for the placeholder, `validate` swaps it back before sending,
 and `render` prints a file with the real login, ready to paste into the
-console (`just tailscale-policy-render | pbcopy`).
+console (`just tailscale-policy-render | pbcopy`). CI passes `--owner` from a
+secret instead, because under GitOps it authenticates with a federated
+identity and has no OAuth client to look the login up with.
 
 Read-only: uses TAILSCALE_OAUTH_CLIENT_ID/SECRET (all:read is enough for
 all three), never mutates the tailnet.
@@ -108,8 +110,8 @@ def validate(s: requests.Session, paths: list[Path]) -> int:
     return 1 if failed else 0
 
 
-def render(s: requests.Session, path: Path) -> int:
-    sys.stdout.write(to_console(path.read_text(), owner_login(s)))
+def render(path: Path, owner: str) -> int:
+    sys.stdout.write(to_console(path.read_text(), owner))
     return 0
 
 
@@ -122,13 +124,14 @@ def main() -> int:
     v.add_argument("files", nargs="*", type=Path, default=[LIVE_COPY, DRAFT])
     r = sub.add_parser("render", help="print a policy file with the owner's login filled in, for the console")
     r.add_argument("file", nargs="?", type=Path, default=LIVE_COPY)
+    r.add_argument("--owner", help="the owner's login; skips the API lookup (CI has no OAuth client)")
     args = parser.parse_args()
 
+    if args.cmd == "render":
+        return render(args.file, args.owner or owner_login(session()))
     s = session()
     if args.cmd == "fetch":
         return fetch(s, args.out)
-    if args.cmd == "render":
-        return render(s, args.file)
     return validate(s, args.files)
 
 

@@ -59,3 +59,13 @@ def test_committed_policies_carry_no_login():
     for name in ("tailscale-policy.hujson", "tailscale-policy.draft.hujson"):
         text = (REPO_NETWORK / name).read_text()
         assert "@" not in text.replace("alice@example.com", "").replace("bob@example.com", ""), name
+
+
+def test_render_with_owner_needs_no_api(tmp_path, monkeypatch, capsys):
+    # CI renders with the login from a secret and has no OAuth client for the API.
+    f = tmp_path / "p.hujson"
+    f.write_text('{"src": "OWNER_LOGIN"}')
+    monkeypatch.setattr(tp, "session", lambda: pytest.fail("render --owner must not call the API"))
+    monkeypatch.setattr("sys.argv", ["tailscale_policy.py", "render", str(f), "--owner", OWNER])
+    assert tp.main() == 0
+    assert capsys.readouterr().out == '{"src": "owner@example.com"}'
