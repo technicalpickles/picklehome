@@ -136,6 +136,7 @@ Run 2026-12-07, right after the draft was saved in the console.
 | Remote agent to picklelab:22 and `svc:brineworks` | Blocked. Its packets leave the VM through the laptop (OrbStack NAT), but they do not inherit the laptop's access. The borrowed-identity worry is unfounded. |
 | `ssh seapickle` and `ssh impressed-hosting` | Both work, checked by the owner from a phone on the tailnet (an untagged member device, like the laptop). seapickle went through the tagged-node `check` rule, so the lockout risk is closed. |
 | Thicket bridge to second-brain | 200 for `/.well-known/agent-card.json` at `thicket-second-brain:443`, fetched from inside the bridge container (`dev-vm-second-brain-bridge-1`, which shares the `tag:thicket-bridge` sidecar's netns). Checked 2026-12-07. |
+| Full Woodpecker run | claudeofhours pipeline 8 (a rerun of #6) passed clone and test on 2026-12-07. The rerun before it, #7, failed in clone: the first fetch from GitHub worked, then a lazy blob fetch to github.com timed out after 300s. That is internet egress, which the policy does not touch, and #8 passed with nothing changed. |
 
 ### GitOps cutover
 
