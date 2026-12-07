@@ -134,11 +134,8 @@ Run 2026-12-07, right after the draft was saved in the console.
 | Funnel ingress | A GitHub webhook ping to Woodpecker returned 200. Ingress needs no grant, as the client code suggested. |
 | Remote agent to `woodpecker:9000` | Open. |
 | Remote agent to picklelab:22 and `svc:brineworks` | Blocked. Its packets leave the VM through the laptop (OrbStack NAT), but they do not inherit the laptop's access. The borrowed-identity worry is unfounded. |
-
 | `ssh seapickle` and `ssh impressed-hosting` | Both work, checked by the owner from a phone on the tailnet (an untagged member device, like the laptop). seapickle went through the tagged-node `check` rule, so the lockout risk is closed. |
-
-Not checked: the thicket bridge to second-brain (no CLI
-on those nodes), and a full pipeline run (the next real push covers it).
+| Thicket bridge to second-brain | 200 for `/.well-known/agent-card.json` at `thicket-second-brain:443`, fetched from inside the bridge container (`dev-vm-second-brain-bridge-1`, which shares the `tag:thicket-bridge` sidecar's netns). Checked 2026-12-07. |
 
 ### GitOps cutover
 
@@ -157,7 +154,7 @@ Run these after `apply-default-deny` has held:
 
 1. Promote the draft. `just tailscale-policy-fetch` turns the live copy into
    the applied draft. Delete `tailscale-policy.draft.hujson` and remove it from
-   the `validate` default and from `test_committed_policies_carry_no_login`.
+   the `validate` default and from `test_committed_policies_carry_no_login`. Done 2026-12-07.
 2. In the admin console, under Trust credentials, add two OpenID Connect
    identities with issuer `https://token.actions.githubusercontent.com`:
    - test: subject `repo:technicalpickles/picklehome:pull_request`, scope `policy_file:read`

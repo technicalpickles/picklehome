@@ -311,7 +311,7 @@ tailscale-audit *ARGS:
 tailscale-policy-fetch:
     uv run --with requests --with python-dotenv network/tailscale_policy.py fetch
 
-# Validate policy files and run their tests against Tailscale (default: live copy and draft; applies nothing)
+# Validate policy files and run their tests against Tailscale (default: the policy; applies nothing)
 tailscale-policy-validate *FILES:
     uv run --with requests --with python-dotenv network/tailscale_policy.py validate {{FILES}}
 

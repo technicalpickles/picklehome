@@ -43,7 +43,6 @@ load_dotenv()
 
 API = "https://api.tailscale.com/api/v2"
 LIVE_COPY = Path(__file__).with_name("tailscale-policy.hujson")
-DRAFT = Path(__file__).with_name("tailscale-policy.draft.hujson")
 OWNER_PLACEHOLDER = "OWNER_LOGIN"
 
 
@@ -120,8 +119,8 @@ def main() -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("fetch", help="copy the live policy into git")
     f.add_argument("--out", type=Path, default=LIVE_COPY)
-    v = sub.add_parser("validate", help="validate policy files (default: live copy and draft)")
-    v.add_argument("files", nargs="*", type=Path, default=[LIVE_COPY, DRAFT])
+    v = sub.add_parser("validate", help="validate policy files (default: the policy)")
+    v.add_argument("files", nargs="*", type=Path, default=[LIVE_COPY])
     r = sub.add_parser("render", help="print a policy file with the owner's login filled in, for the console")
     r.add_argument("file", nargs="?", type=Path, default=LIVE_COPY)
     r.add_argument("--owner", help="the owner's login; skips the API lookup (CI has no OAuth client)")

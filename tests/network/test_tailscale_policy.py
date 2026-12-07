@@ -56,7 +56,7 @@ def test_validate_fails_on_http_200_with_report_and_hides_login(tmp_path, capsys
 
 
 def test_committed_policies_carry_no_login():
-    for name in ("tailscale-policy.hujson", "tailscale-policy.draft.hujson"):
+    for name in ("tailscale-policy.hujson",):
         text = (REPO_NETWORK / name).read_text()
         assert "@" not in text.replace("alice@example.com", "").replace("bob@example.com", ""), name
 
