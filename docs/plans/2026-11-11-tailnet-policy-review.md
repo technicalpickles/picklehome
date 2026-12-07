@@ -135,8 +135,9 @@ Run 2026-12-07, right after the draft was saved in the console.
 | Remote agent to `woodpecker:9000` | Open. |
 | Remote agent to picklelab:22 and `svc:brineworks` | Blocked. Its packets leave the VM through the laptop (OrbStack NAT), but they do not inherit the laptop's access. The borrowed-identity worry is unfounded. |
 
-Not checked by the agent: `ssh seapickle` and `ssh impressed-hosting` (not on
-the agent's SSH relay allowlist), the thicket bridge to second-brain (no CLI
+| `ssh seapickle` and `ssh impressed-hosting` | Both work, checked by the owner from a phone on the tailnet (an untagged member device, like the laptop). seapickle went through the tagged-node `check` rule, so the lockout risk is closed. |
+
+Not checked: the thicket bridge to second-brain (no CLI
 on those nodes), and a full pipeline run (the next real push covers it).
 
 ### GitOps cutover
