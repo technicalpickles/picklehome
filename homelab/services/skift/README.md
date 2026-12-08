@@ -88,7 +88,9 @@ The tailnet policy is already done. `tag:skift` and a grant from `tag:homelab` (
 
 ### On the phone
 
-1. **Auth key.** Open [Tailscale keys](https://login.tailscale.com/admin/settings/keys) in the phone's browser and generate an auth key: reusable off, ephemeral off, tag `tag:skift`. Copy it. The node uses it once, on its first start.
+1. **Auth key.** Open [Tailscale keys](https://login.tailscale.com/admin/settings/keys) in the phone's browser and generate an auth key: reusable off, ephemeral off, tag `tag:skift`. Expiry can be a few days, since it only has to last until the first deploy. Copy it.
+
+   The node uses the key once, on its first start, then keeps its identity in `/srv/data/skift/state`, so single-use is enough and a reusable `tag:skift` key never sits in the vault. That state is excluded from restic: if it is lost, generate a fresh key the same way and redeploy. The node's own key does not expire, because tagged nodes have key expiry off (`just tailscale-audit` checks it).
 2. **1Password item.** In the 1Password app, add an item named `Skift` to the `picklehome` vault with three text fields. The labels must match exactly, with no trailing space (a stray space drops the field silently).
 
    | Field | Value |
