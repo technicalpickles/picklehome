@@ -84,7 +84,7 @@ Josh does three things from his phone. An agent session on the Mac does the rest
 - the agent's `ssh picklelab` key is auto-approved for agent sessions;
 - every `sudo` in `deploy.sh` is on the passwordless allowlist (`homelab/config/sudoers-deploy-ops`).
 
-When something does need a person on picklelab (a `sudo` off the allowlist, or a root-only read), the phone still works: ssh from the phone into the Mac, then `ssh -t picklelab`, and type the sudo password there.
+When something does need a person on picklelab (a `sudo` off the allowlist, or a root-only read), ssh from the phone straight to `picklelab` and type the sudo password there. The phone's key is in picklelab's `authorized_keys`. Going through the Mac does not work: the Mac's ssh to picklelab signs with the Automic Vault agent, which refuses a session that did not come from Claude.
 
 The tailnet policy is already done. `tag:skift` and a grant from `tag:homelab` (picklelab) to `tag:skift` on `tcp:80` (for `deploy.sh`'s health check, with an accept test) went live with the default-deny policy on 2026-12-07. The policy is applied from git, so a later change is a pull request against `network/tailscale-policy.hujson`. The Mac is an untagged member device and members reach every tag, so it needs no grant. Port 80 is skift's default tailnet port; native MCP over TLS (443) is off.
 
@@ -103,7 +103,7 @@ The tailnet policy is already done. `tag:skift` and a grant from `tag:homelab` (
 
    Create it before the branch merges: `.env.template` references the item, and `op inject` fails on a missing one.
 
-   To check it, ssh from the phone into the Mac and run `just skift-item-check` in the picklehome checkout. It reads the item on picklelab with the service-account token (asks for the sudo password) and prints each field as `set` or `EMPTY`, never a value.
+   To check it, ssh from the phone to picklelab and run `/opt/homelab/homelab/services/skift/check-item.sh` (after this branch merges and picklelab's checkout updates). It reads the item with the service-account token, asks for the sudo password, and prints each field as `set` or `EMPTY`, never a value.
 3. **Hand off.** Tell an agent session "Skift item is in, merge and deploy skift" (or merge [#255](https://github.com/technicalpickles/picklehome/pull/255) in the GitHub app and say "deploy skift").
 
 ### What the agent runs
