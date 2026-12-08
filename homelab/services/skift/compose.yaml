@@ -44,7 +44,7 @@ services:
     # The image has no entrypoint: the command names the binary.
     command: ["skift", "serve"]
     environment:
-      # The password is hex (openssl rand -hex 32), so it needs no URL escaping here.
+      # The password is letters and digits only, so it needs no URL escaping here.
       DATABASE_URL: postgres://skift:${SKIFT_POSTGRES_PASSWORD:?set via .env.vars / 1Password}@postgres:5432/skift?sslmode=disable
       # Joins the tailnet as skift.<tailnet>.ts.net. TS_AUTHKEY only enrols the node on
       # its first start; the node's state lives in the state volume afterwards.

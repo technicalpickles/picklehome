@@ -51,7 +51,7 @@ echo ""
 echo "==> Checking health over the tailnet"
 # The only listener is the tailnet node, so there is no loopback URL to poll. First start
 # enrols the node and applies every migration; give it the full budget. /healthz needs
-# picklelab to reach tag:skift on tcp:80 (README "Tailnet policy").
+# picklelab to reach tag:skift on tcp:80 (README "First-time setup").
 if wait_for_health "skift" "$SKIFT_URL/healthz" 120; then
     echo ""
     echo "Done! skift available at ${SKIFT_URL}"

@@ -24,7 +24,7 @@ Same shape as the container-as-node pattern in the [services README](../README.m
 
 Consequences:
 
-- Nothing is reachable at `localhost` on picklelab. `deploy.sh` checks health over the tailnet, so picklelab itself needs a grant to reach the node (see "Tailnet policy").
+- Nothing is reachable at `localhost` on picklelab. `deploy.sh` checks health over the tailnet, so picklelab itself needs a grant to reach the node (see "First-time setup").
 - Do not mount skift's unix socket onto the host. skift maps a socket caller by uid, and a uid does not survive leaving the container. The socket is only for `docker exec ... skift ...`, which acts as uid 65532.
 - Every caller needs its own node bound to a principal (`--tailscale-node`, below). A caller without one gets `unauthenticated`.
 
@@ -76,75 +76,68 @@ Restore: `skift admin restore --clean <snapshot>` with the service stopped; see 
 
 Run one by hand: `ssh picklelab sudo systemctl start skift-snapshot.service`, then `ls /srv/data/skift/snapshots`.
 
-## One-time steps for Josh
+## First-time setup
 
-Order matters. Steps 2 and 3 come before the branch merges.
+Josh does three things from his phone. An agent session on the Mac does the rest without asking him for anything. Nothing below needs the `op` CLI, Touch ID on the Mac, or a manual Automic Vault approval:
 
-### 1. Tailnet policy
+- secrets resolve on picklelab through its 1Password service-account token;
+- the agent's `ssh picklelab` key is auto-approved for agent sessions;
+- every `sudo` in `deploy.sh` is on the passwordless allowlist (`homelab/config/sudoers-deploy-ops`).
 
-Done. The policy lives in `network/tailscale-policy.hujson` and is applied from git: the `Tailnet policy` workflow tests it on pull requests and applies it on a push to main. skift's part went live with the default-deny policy on 2026-12-07:
+The tailnet policy is already done. `tag:skift` and a grant from `tag:homelab` (picklelab) to `tag:skift` on `tcp:80` (for `deploy.sh`'s health check, with an accept test) went live with the default-deny policy on 2026-12-07. The policy is applied from git, so a later change is a pull request against `network/tailscale-policy.hujson`. The Mac is an untagged member device and members reach every tag, so it needs no grant. Port 80 is skift's default tailnet port; native MCP over TLS (443) is off.
 
-- `tag:skift` in `tagOwners`, so the auth key in step 2 can carry it.
-- A grant from `tag:homelab` (picklelab) to `tag:skift` on `tcp:80`, for `deploy.sh`'s health check, with an accept test.
+### On the phone
 
-The Mac needs no grant of its own: it's an untagged member device, and members reach every tag. Port 80 is skift's default tailnet port; native MCP over TLS (443) is off and not enabled here. Any later change goes through a pull request against the policy file, not the admin console.
+1. **Auth key.** Open [Tailscale keys](https://login.tailscale.com/admin/settings/keys) in the phone's browser and generate an auth key: reusable off, ephemeral off, tag `tag:skift`. Copy it. The node uses it once, on its first start.
+2. **1Password item.** In the 1Password app, add an item named `Skift` to the `picklehome` vault with three text fields. The labels must match exactly, with no trailing space (a stray space drops the field silently).
 
-### 2. Auth key
+   | Field | Value |
+   |---|---|
+   | `host` | `skift.tail2023b7.ts.net` |
+   | `postgres_password` | the app's password generator, 40 characters, symbols off (it goes inside a URL, so letters and digits only) |
+   | `ts_authkey` | the auth key from step 1 |
 
-Admin console, Settings, Keys: generate an auth key with tag `tag:skift`, non-ephemeral. It is used once, on the node's first start. Needs `tag:skift` from step 1 to exist first. It goes in the `Skift` item as `ts_authkey` (step 3).
+   Create it before the branch merges: `.env.template` references the item, and `op inject` fails on a missing one.
+3. **Hand off.** Tell an agent session "Skift item is in, merge and deploy skift" (or merge [#255](https://github.com/technicalpickles/picklehome/pull/255) in the GitHub app and say "deploy skift").
 
-### 3. 1Password item (before merging)
+### What the agent runs
 
-`.env.template` references the item, and `op inject` fails on a missing one, which breaks `just dotenv` for every module. Create it first.
+1. Merge #255 if asked, then bring the local `main` checkout up to `origin/main`. `just deploy-skift` refuses on a dirty or stale checkout.
+2. Deploy:
 
-Item `Skift` in the `picklehome` vault:
+   ```bash
+   just deploy-skift
+   ```
 
-| Field | Value |
-|---|---|
-| `host` | `skift.tail2023b7.ts.net` |
-| `postgres_password` | `openssl rand -hex 32` |
-| `ts_authkey` | Tailscale auth key from step 2 |
+   The first start enrols the node as `skift` and applies migrations. The health check runs over the tailnet from picklelab. If the MagicDNS name comes out as `skift-1`, an old device already held `skift`: Josh renames the machine in [Tailscale Machines](https://login.tailscale.com/admin/machines) (the phone works), since names do not self-correct.
+3. Bootstrap the organization and Josh's principal, bound to the Mac's node (65532 is the uid the service runs as; `DATABASE_URL` is already in the container's env):
 
-### 4. Deploy
+   ```bash
+   tailscale status --json | jq -r .Self.ID
+   ```
 
-```bash
-just dotenv        # optional: pulls SKIFT_HOST to the Mac's .env
-just deploy-skift
-```
+   ```bash
+   ssh picklelab 'docker exec $(docker ps -qf label=com.docker.compose.project=skift -f label=com.docker.compose.service=skift) skift admin bootstrap 65532 <organization> --tailscale-node <stable id>'
+   ```
 
-Needs a clean `main` matching `origin/main`, so merge first. First start enrols the node as `skift` and applies migrations. If the MagicDNS name comes out as `skift-1`, an old device already held `skift`: rename the machine in Tailscale Machines (names do not self-correct).
+   It is idempotent. Run it again with another stable id to bind another node to the same principal.
+4. Point the Mac at it. `~/.config/skift/config.json` (every process reads it, including MCP servers a harness starts) belongs in dotfiles, next to `taskrc.sh`:
 
-### 5. Migrate and bootstrap
+   ```json
+   {"address": "http://skift.tail2023b7.ts.net"}
+   ```
 
-`skift serve` applies migrations on start, so `skift admin migrate` is not needed on this deploy. To run it explicitly:
+   `$SKIFT_ADDRESS` overrides it for one shell.
+5. Verify. `skift project list` prints an empty list. `unauthenticated` means the Mac's node is not bound: re-run step 3 with its id.
+6. Report back to Josh with the deploy commit, the health check, and the `skift project list` result.
+
+`skift serve` applies migrations on start, so `skift admin migrate` is not part of setup. To run it explicitly:
 
 ```bash
 ssh picklelab 'docker exec $(docker ps -qf label=com.docker.compose.project=skift -f label=com.docker.compose.service=skift) skift admin migrate'
 ```
 
-Bootstrap creates the organization and Josh's principal, and binds the Mac's node to it. On the Mac:
-
-```bash
-tailscale status --json | jq -r .Self.ID     # the stable node id
-```
-
-Then on picklelab (65532 is the uid the service runs as; `DATABASE_URL` is already in the container's env):
-
-```bash
-ssh picklelab 'docker exec $(docker ps -qf label=com.docker.compose.project=skift -f label=com.docker.compose.service=skift) skift admin bootstrap 65532 <organization> --tailscale-node <stable id>'
-```
-
-It is idempotent. Run it again with another stable id to bind another node to the same principal. The brined-almanac stack runs on the Mac, so it should be seen as the Mac's node and need no extra id. Unverified: that a container's traffic leaves the Mac under the Mac's tailnet identity (it should, since it egresses through the host's network). If brined-almanac gets `unauthenticated` while the CLI works, that is the thing to check.
-
-### 6. Point the Mac at it
-
-`~/.config/skift/config.json` (every process reads it, including MCP servers a harness starts):
-
-```json
-{"address": "http://skift.tail2023b7.ts.net"}
-```
-
-`$SKIFT_ADDRESS` overrides it for one shell. Then `skift project list` should print an empty list. `unauthenticated` means the Mac's node is not bound: re-run bootstrap with its id. This file belongs in dotfiles (like `taskrc.sh` does for taskwarrior); not done here.
+The brined-almanac stack runs on the Mac, so skift should see it as the Mac's node and need no extra id. Unverified: that a container's traffic leaves the Mac under the Mac's tailnet identity (it should, since it egresses through the host's network). If brined-almanac gets `unauthenticated` while the CLI works, that is the thing to check.
 
 ## Status and logs
 
