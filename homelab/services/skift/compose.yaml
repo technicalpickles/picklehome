@@ -1,0 +1,68 @@
+# skift (steading-ai/skift v0.5.2) and the PostgreSQL it keeps its graph in.
+#
+# Adapted from the docker-compose.yaml attached to the v0.5.2 release, which pins both
+# images by digest. To upgrade, download the next release's docker-compose.yaml and
+# carry its two image lines (and only those) over; Renovate does the same for the digests.
+# What differs from upstream, and why:
+#   - POSTGRES_USER/POSTGRES_DB are fixed to `skift`; only the password is a secret.
+#   - Host-side names carry a SKIFT_ prefix (SKIFT_POSTGRES_PASSWORD, SKIFT_TS_AUTHKEY)
+#     because .env.template is shared by every service. The container-side names are
+#     upstream's, unchanged.
+#   - The tailnet hostname and tags are constants here, not 1Password fields: the auth
+#     key must carry the same tag, so one place names it.
+#   - `user:` is explicit (services README: uid rule). 65532 is the image's own uid.
+#   - No `ports:`. skift is its own tailnet node (tsnet) and listens on the tailnet at
+#     port 80, so nothing is published on the host. See README "Why not Tailscale Services".
+#   - The snapshots mount is new, for `skift admin snapshot` (see README "Backups").
+#
+# The unix socket in the `run` volume stays inside the container: skift identifies a
+# socket caller by uid, and a uid does not survive the trip out of a container.
+name: skift
+
+services:
+  postgres:
+    image: docker.io/library/postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    environment:
+      POSTGRES_USER: skift
+      POSTGRES_PASSWORD: ${SKIFT_POSTGRES_PASSWORD:?set via .env.vars / 1Password}
+      POSTGRES_DB: skift
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      # Over TCP on purpose: during first-run initialisation the server listens
+      # only on its Unix socket, and a socket probe would report ready too early.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+    restart: unless-stopped
+
+  skift:
+    image: ghcr.io/steading-ai/skift:0.5.2@sha256:4e1654fd5001fdf8768d133eaf03560b333fec430943b4933056d3358cc3390c
+    user: "65532:65532"
+    # The image has no entrypoint: the command names the binary.
+    command: ["skift", "serve"]
+    environment:
+      # The password is letters and digits only, so it needs no URL escaping here.
+      DATABASE_URL: postgres://skift:${SKIFT_POSTGRES_PASSWORD:?set via .env.vars / 1Password}@postgres:5432/skift?sslmode=disable
+      # Joins the tailnet as skift.<tailnet>.ts.net. TS_AUTHKEY only enrols the node on
+      # its first start; the node's state lives in the state volume afterwards.
+      SKIFT_TAILNET_HOSTNAME: skift
+      SKIFT_TAILNET_TAGS: tag:skift
+      TS_AUTHKEY: ${SKIFT_TS_AUTHKEY:?set via .env.vars / 1Password}
+      SKIFT_TAILNET_STATE_DIR: /var/lib/skift/tailnet
+    volumes:
+      - run:/run/skift
+      - state:/var/lib/skift
+      - snapshots:/var/lib/skift/snapshots
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  run:
+  state:
+  snapshots:

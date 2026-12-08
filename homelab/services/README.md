@@ -88,6 +88,8 @@ Containers that write to `/srv/data/<service>/` bind mounts run as a **non-root 
 | openclaw | 1000:1000 | Image default (node); `compose.yaml` `user: "1000:1000"` |
 | open-webui | 1000:1000 | `compose.yaml` `user: "1000:1000"` + custom `Dockerfile` chowning `/app/backend/open_webui/static` at build time (stock image untested non-root, see service README "Non-root fix") |
 | open-terminal | 1000:1000 | Image default (`useradd -m` on Debian base, no explicit uid); confirmed via `docker top` at first deploy, see `homelab/services/open-webui/deploy.sh` |
+| skift | 65532:65532 | `compose.yaml` `user: "65532:65532"` (the image's own uid); `deploy.sh` chowns `/srv/data/skift/state` and `snapshots` |
+| skift postgres | 999 | Image default; the postgres entrypoint chowns `/srv/data/skift/db` on first start; excluded from restic |
 | nikke | 1000:1000 | `compose.yaml` `user: "1000:1000"`; Dockerfile `useradd -u 1000`; `deploy.sh` chowns `/srv/data/nikke` |
 
 **Cross-service volume sharing** requires uid alignment at both ends:
@@ -341,6 +343,26 @@ Self-hosted Taskwarrior sync server. Replicates the Mac's `~/.task` to picklelab
 Commands: `just deploy-taskchampion`, `just taskchampion-status`, `just taskchampion-logs`, `just taskchampion-logs-follow`
 
 See [taskchampion-sync/README.md](taskchampion-sync/README.md) for full setup.
+
+---
+
+### skift
+
+Self-hosted personal backlog (Go service + PostgreSQL), replacing taskwarrior. Runs as its own tailnet node instead of behind Tailscale Services, because it identifies callers by their tailnet node and would see only loopback behind the serve proxy.
+
+| | |
+|---|---|
+| **Purpose** | Backlog for the Mac's `skift` CLI and the brined-almanac stack |
+| **Compose** | `/opt/homelab/homelab/services/skift/` |
+| **Data** | `/srv/data/skift/` (`db/` Postgres, `state/` tailnet node, `snapshots/` nightly `skift admin snapshot`) |
+| **Access** | `http://skift.<tailnet>.ts.net` (the container's own tailnet node, tcp:80; no host port, no `svc:`) |
+| **Env vars** | `SKIFT_POSTGRES_PASSWORD`, `SKIFT_TS_AUTHKEY` |
+| **Backup** | Snapshots only: `skift-snapshot.timer` writes them at 02:30 and restic picks them up. `db/` and `state/` are excluded |
+| **Restart** | `restart: unless-stopped` |
+
+Commands: `just deploy-skift`
+
+See [skift/README.md](skift/README.md) for why it deviates from the default and the one-time setup steps.
 
 ---
 

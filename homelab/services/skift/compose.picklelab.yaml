@@ -1,0 +1,23 @@
+services:
+  postgres:
+    volumes:
+      # Raw Postgres data dir (uid 999, the postgres image's own entrypoint chowns it).
+      # backup.sh excludes it from restic: unreadable to the backup user and not
+      # consistent while running. `skift admin snapshot` (skift-snapshot.timer) is the backup.
+      - /srv/data/skift/db:/var/lib/postgresql
+
+  skift:
+    volumes:
+      # Tailnet node identity. Keep it: losing it enrols a second node (skift-1).
+      # Holds the node key, so backup.sh excludes it; re-enrol with a fresh auth key instead.
+      - /srv/data/skift/state:/var/lib/skift
+      # Nested under state; the later, more specific mount wins at this path.
+      - /srv/data/skift/snapshots:/var/lib/skift/snapshots
+
+volumes:
+  pgdata:
+    name: skift_pgdata_unused
+  state:
+    name: skift_state_unused
+  snapshots:
+    name: skift_snapshots_unused
