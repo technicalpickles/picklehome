@@ -189,6 +189,13 @@ deploy-taskchampion host="picklelab":
 deploy-skift host="picklelab":
     just _deploy-remote skift {{host}}
 
+# Check the Skift 1Password item from picklelab: prints each field's label and
+# whether it is set, never a value. Uses picklelab's service-account token, which
+# only root can read, so it asks for the sudo password (run it in a terminal; it
+# works from the phone over ssh to the Mac). No op CLI or Touch ID on the Mac.
+skift-item-check host="picklelab":
+    ssh -t {{host}} 'sudo bash -c "set -a; . /etc/opt/homelab/op-token-picklehome; op item get Skift --vault picklehome --format json" | jq -r ".fields[] | select(.label != \"\" and .label != \"notesPlain\") | \"\\(.label)\t\\(if (.value // \"\") == \"\" then \"EMPTY\" else \"set\" end)\""'
+
 # Status check for TaskChampion sync (systemd + loopback HTTP + tailscale routing)
 taskchampion-status host="picklelab":
     #!/usr/bin/env bash
