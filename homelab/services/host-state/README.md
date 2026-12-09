@@ -8,7 +8,7 @@ Every 5 minutes picklelab writes one JSON report of what is broken on it. brined
 
 | Check | Made for | Passes when |
 |-------|----------|-------------|
-| `timer-<stem>` | each `*.timer` in `/etc/systemd/system` that is a symlink into `/opt/homelab/` | the timer is active with a next run (a monotonic-only timer counts), its service's last result is `success`, and the service is not stuck activating for 3600s or more |
+| `timer-<stem>` | each `*.timer` in `/etc/systemd/system` that is a symlink into `/opt/homelab/` and is enabled (linked from a `*.wants/` directory). A linked but disabled timer is a deliberate pause, such as `climate-auto-switch`; a dangling link is still checked | the timer is active with a next run (a monotonic-only timer counts), its service's last result is `success`, and the service is not stuck activating for 3600s or more |
 | `unit-<stem>` | each `*.service` there with the same symlink rule, minus instances (`name@.service`), services a timer already claims, and plain oneshot jobs (`Type=oneshot` without `RemainAfterExit=yes`, such as `climate-auto-switch` while its timer is paused) | the unit is `active`. Not found is unknown, anything else critical |
 | `site-<name>` | each line of `sites.conf` | `curl -L` gets a 2xx within 10s |
 | `runtime-docker` | always | containerd and docker are active and dockerd started after containerd (else critical: dockerd has lost its containers), and neither maps a deleted `.so` (else warning: a library upgrade is waiting on a restart that needrestart skips, see `homelab/scripts/setup-needrestart.sh`) |
