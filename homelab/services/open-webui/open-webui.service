@@ -3,10 +3,17 @@ Description=Open WebUI
 After=network-online.target docker.service
 Wants=network-online.target
 Requires=docker.service
+# Retry forever (never trip the start-rate limit): covers `op` not resolving DNS
+# right after boot, same as brineworks-server.service.
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+# Without this a failed ExecStart (op can't resolve DNS at boot) left the unit
+# failed for good: on 2026-11-23 the LAN link came up 2.5 min into boot, after these ran.
+Restart=on-failure
+RestartSec=30
 WorkingDirectory=/opt/homelab/homelab/services/open-webui
 # open-webui draws secrets from both the picklehome and Brent Pickleclaw
 # 1Password vaults (see .env.template / deploy.sh's "Writing filtered op-run
