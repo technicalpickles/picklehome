@@ -61,15 +61,15 @@ The sandbox enforces network access via a local HTTP proxy and `HTTP_PROXY`/`HTT
 
 - **`ssh picklelab` works unattended.** automic-vault is live: `ssh -G picklelab` resolves `IdentityAgent` to `~/.local/share/automic-vault/ssh-agent.sock`, no 1Password prompt. That covers `just deploy-*` and `ssh picklelab docker exec ...`. For read-only probes use pickleclaw's `scripts/openclaw-ro/remote` (the planned `picklelab-ro` was never built). Old notes saying "ssh picklelab needs a 1Password approval, an agent can't run it" are stale; fix them when you find one.
 - **`op` is the one that still touches 1Password.** The sandbox blocks its desktop-app socket, so run `op`-backed commands with the sandbox disabled. That is fine **when Josh is at the laptop** (he approves the prompt). If he isn't (phone-driven session), say what's blocked and ask; don't treat it as "can't be done". automic-vault is replacing the `op` path, which will allow approving from anywhere.
-- **These are separate walls, unrelated to 1Password:** passwordless sudo is allowlist-only on picklelab (see Sandbox above), the auto-mode classifier denies free-form prod reads (taskwarrior `f54dd775`), and the relay host allowlist. `just deploy-*` is pre-authorized by a `permissions.allow` rule in `.claude/settings.json`, which only loads for sessions started in this repo; from anywhere else the home role's classifier rule (dotfiles `claude/roles/home.jsonc`) allows a deploy Josh asked for in his own message, and a PreToolUse hook there turns `deploy-openclaw` / `deploy-brineworks-server` into a prompt when Brent was active in the last 5 minutes (same check as `just openclaw-quiet`).
+- **These are separate walls, unrelated to 1Password:** passwordless sudo is allowlist-only on picklelab (see Sandbox above), the auto-mode classifier denies free-form prod reads (old taskwarrior `f54dd775`, findable with `skift search`), and the relay host allowlist. `just deploy-*` is pre-authorized by a `permissions.allow` rule in `.claude/settings.json`, which only loads for sessions started in this repo; from anywhere else the home role's classifier rule (dotfiles `claude/roles/home.jsonc`) allows a deploy Josh asked for in his own message, and a PreToolUse hook there turns `deploy-openclaw` / `deploy-brineworks-server` into a prompt when Brent was active in the last 5 minutes (same check as `just openclaw-quiet`).
 
 ## Homelab
 
 Before changing anything under `homelab/`, read `homelab/services/CLAUDE.md`. `just deploy-<service>` needs a clean `main` checkout that matches `origin/main`; it pushes and then runs one ssh command. There is no separate scp step. `just deploy-openclaw` and `just deploy-brineworks-server` refuse (exit 75) if Brent had a non-heartbeat session active in the last 5 minutes, since the restart kills an in-flight turn. Check first with `just openclaw-quiet`; override with `HOMELAB_DEPLOY_EVEN_IF_BUSY=1 just deploy-<service>` only when Josh says to (`docs/adr/0003-refuse-deploys-while-brent-is-active.md`). Deployed services get secrets from `op run` in their systemd unit, never from a `.env` file, so a doc or compose `env_file:` that assumes otherwise is stale.
 
-## Backlog & Task Tracking
+## Backlog
 
-Entry point: `task list project:picklehome`. Projects use a dotted hierarchy (`picklehome.climate.ecobee`, `picklehome.lighting.hue`, `picklehome.homelab.backup`), so `project:picklehome.climate` matches all climate sub-projects.
+Backlog: skift project `picklehome`. Sub-projects use a dotted hierarchy (`picklehome.climate.ecobee`, `picklehome.homelab.backup`).
 
 ## Coding Conventions
 
@@ -82,7 +82,7 @@ Entry point: `task list project:picklehome`. Projects use a dotted hierarchy (`p
 
 ## Documentation
 
-Before writing docs, read `docs/CONVENTIONS.md` (where a fact belongs: code comments, README, CLAUDE.md, taskwarrior, or agent memory). A module's CLAUDE.md starts with `@README.md` rather than repeating it.
+Before writing docs, read `docs/CONVENTIONS.md` (where a fact belongs: code comments, README, CLAUDE.md, the backlog, or agent memory). A module's CLAUDE.md starts with `@README.md` rather than repeating it.
 
 - docs/plans/ and docs/superpowers/plans/: point-in-time design documents. A "Status:" header or a checkbox list in one is a snapshot from when it was written, not a claim about today; check the code and `git log` before trusting either.
 - `.parkinglot/`: gitignored session handoffs (park/unpark); not documentation

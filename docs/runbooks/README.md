@@ -47,7 +47,7 @@ for nearly every secret, rotation is:
 3. Restart the consumer so `op run` re-reads it (`just deploy-<service>`).
 4. Check the service works on the new value.
 5. Revoke the old value at the provider.
-6. Close any taskwarrior task tracking it and note what changed.
+6. Close any skift node tracking it and note what changed.
 
 Revoke last. If step 4 fails you still have the old value to fall back to.
 
@@ -83,5 +83,5 @@ secrets from several runbooks.
 
 ### Recording it
 
-If a taskwarrior task tracks the rotation, `task <uuid> annotate "rotated, old revoked"`
-then `task <uuid> done`. Cite tasks by UUID in commits, never by integer id.
+If a skift node tracks the rotation, comment "rotated, old revoked" on it, then complete
+it. Cite nodes as `slug#N` in a `Skift:` commit trailer.

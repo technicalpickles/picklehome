@@ -31,7 +31,7 @@ rotate straight away if the password leaks (a transcript, a log, a screen share)
   worthless even for a stolen file.
 
 Pick one per password and record the decision where you track it, citing the
-taskwarrior UUID.
+skift `slug#N` ref.
 
 ## Restic
 
