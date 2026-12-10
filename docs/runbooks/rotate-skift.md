@@ -75,3 +75,7 @@ don't ask an agent to.
 - `just rotate-skift-db-password` printed `skift is ready`.
 - `skift project list` works on the Mac and brined-almanac's sync-check is ok.
 - Any task tracking the rotation is closed with a note of what changed.
+
+## History
+
+- 2026-12-10: rotated after the steading-ai/skift#190 leak on 2026-12-08. The script ran clean on the first try and both callers worked on the new value. The old value had a character outside letters and digits. The new one does not.
