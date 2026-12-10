@@ -189,6 +189,14 @@ deploy-taskchampion host="picklelab":
 deploy-skift host="picklelab":
     just _deploy-remote skift {{host}}
 
+# Rotate skift's Postgres password after changing it in 1Password (docs/runbooks/rotate-skift.md)
+rotate-skift-db-password host="picklelab":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source scripts/deploy-lock.sh
+    deploy_lock_acquire {{host}} "rotate-skift-db-password"
+    homelab/services/skift/rotate-postgres-password.sh {{host}}
+
 
 # Status check for TaskChampion sync (systemd + loopback HTTP + tailscale routing)
 taskchampion-status host="picklelab":

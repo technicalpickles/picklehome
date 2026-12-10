@@ -38,6 +38,7 @@ Consequences:
 | `skift.service` | Wraps `docker compose up -d` in `op run` |
 | `skift-snapshot.service`, `.timer`, `snapshot.sh` | Nightly `skift admin snapshot` at 02:30 |
 | `.env.vars` | `SKIFT_POSTGRES_PASSWORD`, `SKIFT_TS_AUTHKEY` |
+| `rotate-postgres-password.sh` | Run by `just rotate-skift-db-password` to apply a new Postgres password |
 
 ### Environment variables
 
@@ -156,6 +157,10 @@ curl -fsS http://skift.tail2023b7.ts.net/healthz     # from a node the policy le
 ```
 
 Ready means the log says `database reachable; ready`.
+
+## Rotating secrets
+
+[docs/runbooks/rotate-skift.md](../../../docs/runbooks/rotate-skift.md). The Postgres password rotates with `just rotate-skift-db-password`, after a new value goes into the `Skift` item.
 
 ## Upgrading
 

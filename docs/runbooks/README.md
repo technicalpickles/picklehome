@@ -27,6 +27,7 @@ immediately when a secret leaks:
 | [GitHub](rotate-github.md) | workspace PAT, Woodpecker OAuth app, deploy keys |
 | [OpenClaw](rotate-openclaw.md) | gateway token, Telegram bot, GOG MCP token, Ollama / OpenRouter / Gemini keys |
 | [Brineworks](rotate-brineworks.md) | API key, MCP key, Postgres password |
+| [skift](rotate-skift.md) | Postgres password (scripted), tailnet auth key |
 | [Open WebUI, Open Terminal, UniFi](rotate-open-webui-unifi.md) | admin password, secret key, terminal key, UniFi login and key |
 | [Device and cloud accounts](rotate-device-accounts.md) | Ecobee, Nest, Hue, LG, Yale, Aladdin, BlueAir, ConnectLife, Moen Flo, VicoHome, Cloudflare Radar, Google keys |
 | [Restic and keyring passwords](rotate-restic-and-keyrings.md) | passwords that protect data at rest. Decide before acting |
