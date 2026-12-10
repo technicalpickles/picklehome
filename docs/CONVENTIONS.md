@@ -52,9 +52,9 @@ Step-by-step procedures you run by hand and expect to run again (rotating a secr
 
 Architecture decision records, `NNNN-<slug>.md` (Context / Decision / Consequences). For a decision that changes how something is run and that someone will wonder about later, including temporary ones like pausing a service. Point-in-time like `docs/plans/`, but short and numbered.
 
-### Taskwarrior (the backlog)
+### The backlog (skift)
 
-Concrete, actionable items: things to do, optionally with dates. Not prose about how something works. Entry point: `task list project:picklehome`, organized by the dotted project hierarchy. A "remaining mystery", a "TODO later", or a "followup" is a task, not a doc and not a memory entry.
+Concrete, actionable items: things to do, optionally with dates. Not prose about how something works. Lives in skift, project `picklehome`, organized by the dotted project hierarchy. Cite a node as `picklehome#N`. A "remaining mystery", a "TODO later", or a "followup" is a task, not a doc and not a memory entry.
 
 ### Agent memory (not committed)
 
@@ -71,7 +71,7 @@ Memory points at the repo, it does not copy it. A memory entry that restates the
 |----------------|---------|
 | Geolocatable (address, coordinates, full MAC, serial) | Memory, or 1Password for secrets. Never committed. Private LAN IPs and OUI prefixes are fine. |
 | Current truth about how the code works | Code comment, README, or CLAUDE.md (it travels with the code) |
-| Something concrete to do | Taskwarrior |
+| Something concrete to do | The backlog (skift) |
 | About you, how to work, or thinking not yet in code | Memory |
 
 ## Principles
