@@ -255,6 +255,11 @@ slot for an optional RMCARD205 (SNMP/HTTP) if USB proves flaky.
 
 ### Shutdown and restart design
 
+**Update 2026-12-13:** the config in `homelab/config/nut/` uses `offdelay = 1200`
+and `ondelay = 1260`, not the `ondelay = 0` suggested below:
+[usbhid-ups(8)](https://networkupstools.org/docs/man/usbhid-ups.html) says
+`ondelay` usually must be greater than `offdelay` and doesn't describe 0.
+
 The tension: the NUC's BIOS "power on after AC loss" only fires if its power
 actually drops and returns, so the UPS has to cut its own output
 (`shutdown.return`). But the modem, router and switches share that UPS, and

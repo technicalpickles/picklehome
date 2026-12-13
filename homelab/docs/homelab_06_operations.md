@@ -212,6 +212,40 @@ Reboot if kernel updates were installed.
 
 ---
 
+## UPS and Power Outages
+
+Setup is in `homelab_03_host_setup.md`, "UPS monitoring (NUT)".
+
+```bash
+ssh picklelab upsc lab@localhost            # status, charge, runtime, load
+ssh picklelab sudo journalctl -u nut-monitor -u nut-server -u nut-driver@lab
+```
+
+`ups.status` is `OL` on mains, `OB` on battery, `LB` low battery.
+
+What an outage should do:
+
+1. Under 5 minutes: nothing.
+2. At 5 minutes (or 50% charge): picklelab shuts down and commands the UPS off.
+3. 20 minutes later the UPS cuts every outlet. The modem and router go down too.
+4. Mains returns, the UPS restores its outlets, and picklelab boots.
+
+### Plug-pull test
+
+Required after setup and after changing delays. It takes the whole network down, so pick a quiet time and be next to the rack.
+
+1. Check `upsc lab@localhost ups.status` says `OL` and charge is near 100.
+2. Pull the UPS's wall plug. picklelab should power off after about 5 minutes.
+3. Wait for the outlets to cut, about 20 minutes after that.
+4. Plug back in. The network and picklelab should come back with no button pressed.
+5. Repeat, plugging back in after picklelab halts but before the outlets cut. The UPS should still cycle the outlets so the NUC boots.
+
+If picklelab stays off, press its power button, then run `ssh picklelab-root systemctl mask --now nut-monitor` until the cause is found. `disable` is not enough: `nut.target` starts it again at boot.
+
+Step 5 is the only cover for mains returning mid-shutdown. NUT's `POWEROFF_WAIT` fallback can't help here, because systemd kills shutdown hooks after 90 seconds.
+
+---
+
 ## Safe Reboot Procedure
 
 1. Confirm backups completed recently

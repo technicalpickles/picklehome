@@ -8,7 +8,7 @@ I ran Home Assistant for quite a while, loved it, and even contributed to it. At
 
 So instead of picking up where I left off, I'm taking a different approach: writing small, concrete scripts for specific things I actually want to automate or monitor, and exploring what it feels like to build home tooling agentically, with AI doing a lot of the heavy lifting while I direct what gets built.
 
-No dashboard. Just Python scripts, a task runner, 1Password for secrets, and one NUC in the closet for the handful of things that need to stay up. If a script does something useful, it earns its place.
+No dashboard. Just Python scripts, a task runner, 1Password for secrets, and one NUC in the network rack for the handful of things that need to stay up. If a script does something useful, it earns its place.
 
 ## What's Here
 
