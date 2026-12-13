@@ -1,0 +1,5 @@
+# Installed to /etc/nut/upsd.users by homelab/scripts/setup-nut.sh, which
+# replaces @PASSWORD@ with a random one made on picklelab.
+[upsmon]
+    password = @PASSWORD@
+    upsmon primary
