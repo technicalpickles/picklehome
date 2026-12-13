@@ -240,7 +240,7 @@ Required after setup and after changing delays. It takes the whole network down,
 4. Plug back in. The network and picklelab should come back with no button pressed.
 5. Repeat, plugging back in after picklelab halts but before the outlets cut. The UPS should still cycle the outlets so the NUC boots.
 
-If picklelab stays off, press its power button, then run `ssh picklelab-root systemctl mask --now nut-monitor` until the cause is found. `disable` is not enough: `nut.target` starts it again at boot.
+If picklelab stays off, press its power button, then run `sudo systemctl mask --now nut-monitor` on picklelab until the cause is found. `disable` is not enough: `nut.target` starts it again at boot.
 
 Step 5 is the only cover for mains returning mid-shutdown. NUT's `POWEROFF_WAIT` fallback can't help here, because systemd kills shutdown hooks after 90 seconds.
 

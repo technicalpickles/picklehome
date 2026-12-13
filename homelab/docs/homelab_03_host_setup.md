@@ -131,14 +131,14 @@ homelab/scripts/setup-needrestart.sh
 
 ### UPS monitoring (NUT)
 
-Scripted: `homelab/scripts/setup-nut.sh`, run as root. Configs live in `homelab/config/nut/`.
+Scripted: `homelab/scripts/setup-nut.sh`. Configs live in `homelab/config/nut/`.
 
 The cabinet UPS (CyberPower CP1500PFCRM2U) is on USB. After 5 minutes on battery, or at 50% charge, NUT shuts picklelab down and tells the UPS to cut its outlets 20 minutes later. That cut is what makes mains returning look like a power-on to the BIOS, so "Auto power-on after power loss" (above) boots the NUC again.
 
-From a machine with the `picklelab-root` key, once the change is in `/opt/homelab`:
+On picklelab, as yourself (not under `sudo`; it asks for your password):
 
 ```bash
-ssh picklelab-root /opt/homelab/homelab/scripts/setup-nut.sh
+/opt/homelab/homelab/scripts/setup-nut.sh
 ```
 
 The script keeps the shutdown daemon masked unless the UPS advertises `shutdown.return`. That is not proof the outlets come back; the plug-pull test in `homelab_06_operations.md` is. Re-run it after editing anything in `homelab/config/nut/`.
