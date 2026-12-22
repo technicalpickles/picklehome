@@ -104,3 +104,15 @@ def test_cloud_sessions_reach_skift_and_nothing_else():
     for attr in policy["nodeAttrs"]:
         assert not any(map(can_include_cloud, attr["target"]))
     assert CLOUD not in json.dumps(policy.get("autoApprovers", {}))
+
+
+def test_people_reach_every_zone_and_service_but_cloud_sessions():
+    # The member grant lists destinations, so a new tag or service must be added.
+    policy = load_policy()
+    [people] = [g for g in policy["grants"] if g["src"] == ["autogroup:member"]]
+    wanted = set(policy["tagOwners"]) - {CLOUD}
+    wanted |= set(re.findall(r"svc:[a-z0-9-]+", json.dumps(policy)))
+    wanted |= {"autogroup:member", "autogroup:internet"}
+    assert wanted - set(people["dst"]) == set()
+    for grant in policy["grants"]:
+        assert not {"*", "autogroup:tagged", CLOUD} & set(grant["dst"]), grant

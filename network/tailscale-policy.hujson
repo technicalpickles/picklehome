@@ -39,11 +39,42 @@
 	],
 
 	"grants": [
-		// People reach everything. Tagged nodes are not members, so this is
-		// not the old wildcard: it covers user-owned devices only. An untagged
-		// machine signed in as the owner still counts as a person.
+		// People reach everything except tag:cloud-claude: a wildcard here would
+		// let a person's machine connect into a cloud session, which makes that
+		// session see it as a peer. So every other tag and every service is
+		// listed. Add new ones here or people cannot reach them;
+		// tests/network fails until you do. Subnet routes and shared-in machines
+		// would need listing too (there are none today).
+		// Tagged nodes are not members. An untagged machine signed in as the
+		// owner still counts as a person.
 		// kenny-chen is one on purpose: it runs operations the way the owner would.
-		{"src": ["autogroup:member"], "dst": ["*"], "ip": ["*"]},
+		{
+			"src": ["autogroup:member"],
+			"dst": [
+				"autogroup:member",
+				"autogroup:internet",
+				"tag:homelab",
+				"tag:skift",
+				"tag:ci",
+				"tag:webhost",
+				"tag:ci-agent",
+				"tag:devhost",
+				"tag:jumpbox",
+				"tag:thicket-second-brain",
+				"tag:thicket-bridge",
+				"svc:brineworks",
+				"svc:brineworks-dev",
+				"svc:bugsink",
+				"svc:nikke",
+				"svc:openclaw",
+				"svc:openclaw-dev",
+				"svc:openclaw-widgets",
+				"svc:openclaw-widgets-dev",
+				"svc:openwebui",
+				"svc:taskchampion",
+			],
+			"ip": ["*"],
+		},
 
 		// Remote Woodpecker agents dial the server's gRPC port.
 		{"src": ["tag:ci-agent"], "dst": ["tag:ci"], "ip": ["tcp:9000"]},
@@ -133,6 +164,12 @@
 	//   access is asserted in the console copy only:
 	//     {"src": "<login>", "accept": ["tag:homelab:22", "tag:ci:443", "tag:jumpbox:22"]}
 	"tests": [
+		// People keep their access, and cannot connect into a cloud session.
+		{
+			"src": "OWNER_LOGIN",
+			"accept": ["tag:homelab:22", "tag:jumpbox:22", "tag:skift:80", "svc:brineworks:443"],
+			"deny":   ["tag:cloud-claude:22", "tag:cloud-claude:80"],
+		},
 		{
 			"src":    "tag:cloud-claude",
 			"accept": ["tag:skift:80"],

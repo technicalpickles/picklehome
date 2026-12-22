@@ -41,7 +41,7 @@ Rules that follow:
 
 ## Consequences
 
-- People still reach everything through the `autogroup:member` grant. The owner's devices become the one broad credential on the tailnet, and an untagged machine signed in as the owner counts as one of them.
+- People still reach everything through the `autogroup:member` grant (since 2026-12-22 it lists each destination, to leave out `tag:cloud-claude`). The owner's devices become the one broad credential on the tailnet, and an untagged machine signed in as the owner counts as one of them.
 - A tagged node that runs Tailscale SSH is reachable only through an SSH rule that names its tag. That rule has to be live before the node is tagged. seapickle is the only such node, and its retag cannot be undone remotely.
 - Renaming means retagging picklelab and the services tagged `tag:server`. Add `tag:homelab` before removing `tag:server`: a service host that is briefly untagged fails with `service hosts must be tagged nodes`, which is what broke every service on 2026-09-17.
 - The health-check grants let anything on picklelab open port 443 on four services. Taskwarrior `0b32e876-290b-4707-bbb7-2115b4607b00` wants CI unable to open a service socket. Tailnet policy alone cannot deliver that for CI steps that run on picklelab, because a grant cannot tell one process on a host from another. Closing it needs a host-level rule that stops container and `ci`-user traffic from leaving through the tailnet interface, or health checks that use loopback ports. Not decided here.
