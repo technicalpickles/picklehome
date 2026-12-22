@@ -28,6 +28,14 @@ Tailscale: `just tailscale` wraps `tailscale status`, and `just tailscale-audit`
 
 Before editing `tailscale-policy.hujson`, read "Tailnet policy" in `README.md`: merging applies it to the live tailnet.
 
+| Rule for the tailnet policy | Enforced by (`tests/network`) |
+|---|---|
+| People reach every zone and Service except cloud sessions | `test_people_reach_every_zone_and_service_but_cloud_sessions` |
+| Cloud sessions reach skift on port 80 only | `test_cloud_sessions_reach_skift_and_nothing_else` |
+| Every tag's `tests` block covers every zone and Service | `test_every_tag_is_tested_against_every_zone_and_service` |
+| No doc keeps its own copy of the policy | `test_no_doc_carries_its_own_copy_of_the_policy` |
+| A production Service is tagged `tag:homelab` in the console | Nothing: it lives outside the repo, and CI cannot read it |
+
 ## Reference
 
 See `TOPOLOGY.md` for network layout, key IPs, DNS configuration, and issue history.

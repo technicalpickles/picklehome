@@ -65,18 +65,7 @@ Additional agents on other machines (for example an OrbStack VM on the laptop, r
 
 `funnel.json` is a Tailscale **Serve** config that happens to carry the public Funnel entry. Only ports listed under `AllowFunnel` are public (just `:443`). The `9000` `TCPForward` entry is not listed there, so it is tailnet-only. Keep it out of `AllowFunnel`, and omit the key rather than setting it to `false`: a present-but-false key still shows a Funnel badge on the Machines page.
 
-Policy additions (admin console, not checked in):
-
-```json
-{
-  "tagOwners": { "tag:ci-agent": ["<same owners as tag:ci>"] },
-  "grants": [
-    { "src": ["tag:ci-agent"], "dst": ["tag:ci"], "ip": ["tcp:9000"] }
-  ]
-}
-```
-
-Check the live policy for an existing wildcard grant (`*` to `*`) first. If one is still active it already allows this, and the grant is decorative until the wildcard goes.
+The tailnet policy already lets `tag:ci-agent` reach `tag:ci` on `tcp:9000`. To change that, see "Tailnet policy" in [`network/README.md`](../../../network/README.md).
 
 Create the agent in the UI **before** starting it (Settings, Agents, Add agent). Filters are set there, and the agent gets its own token, so it can't pick up anything it shouldn't from its first connection. The filter form has separate key and value boxes. Enter key `!host`, value `laptop` (not `!host=laptop` as one string, which the form stores as a label literally named that). The `!` on the key makes the workflow *require* the label, so only pipelines with `labels: host: laptop` land on the VM. A plain `host` = `laptop` filter does not exclude workflows that have no `host` label at all, so unlabeled pipelines would still run there. Verify placement after any change (a no-label workflow must not reach the VM). Labels alone don't restrict an agent, since an agent reports whatever labels it likes; the server-side filter is what enforces it. Save the token to 1Password as `agent_token` on the "Woodpecker Agent VM" item, then run [`agent-vm/start-agent.sh`](agent-vm/start-agent.sh). That token, not the system `WOODPECKER_AGENT_SECRET`, is what the VM agent uses.
 

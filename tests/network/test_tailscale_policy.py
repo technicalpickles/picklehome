@@ -1,5 +1,6 @@
 import json
 import re
+import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -138,3 +139,14 @@ def test_every_tag_is_tested_against_every_zone_and_service():
         if gap:
             missing[src] = sorted(gap)
     assert not missing, "add an accept or deny entry to these tests blocks"
+
+
+def test_no_doc_carries_its_own_copy_of_the_policy():
+    # A pasted snippet goes stale and reads as something to add in the console.
+    root = REPO_NETWORK.parent
+    point_in_time = ("docs/plans/", "docs/superpowers/", "docs/adr/")
+    tracked = subprocess.run(["git", "ls-files", "*.md"], cwd=root, check=True,
+                             capture_output=True, text=True).stdout.split()
+    copies = [f for f in tracked if not f.startswith(point_in_time)
+              and re.search(r'"(tagOwners|grants|autoApprovers)"\s*:', (root / f).read_text())]
+    assert not copies, 'edit network/tailscale-policy.hujson; see network/README.md "Tailnet policy"'
