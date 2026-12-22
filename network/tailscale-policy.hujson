@@ -157,6 +157,17 @@
 				"svc:brineworks-dev:443",
 				"svc:openclaw-dev:443",
 				"svc:openclaw-widgets-dev:443",
+				// Other ports on the zones above, so a wider grant fails the
+				// save. These are samples: tests/network pins the full list.
+				"tag:skift:22",
+				"tag:skift:443",
+				"tag:homelab:80",
+				"tag:homelab:443",
+				"tag:homelab:8123",
+				"tag:ci:80",
+				"tag:cloud-claude:22",
+				"OWNER_LOGIN:22",
+				"1.1.1.1:443",
 			],
 		},
 		{

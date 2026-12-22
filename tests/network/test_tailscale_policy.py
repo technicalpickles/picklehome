@@ -1,3 +1,5 @@
+import json
+import re
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -69,3 +71,36 @@ def test_render_with_owner_needs_no_api(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["tailscale_policy.py", "render", str(f), "--owner", OWNER])
     assert tp.main() == 0
     assert capsys.readouterr().out == '{"src": "owner@example.com"}'
+
+
+def load_policy():
+    text = (REPO_NETWORK / "tailscale-policy.hujson").read_text()
+    # Drop // comments and trailing commas, leaving strings alone.
+    text = re.sub(r'("(?:\\.|[^"\\])*")|//[^\n]*', lambda m: m.group(1) or "", text)
+    text = re.sub(r'("(?:\\.|[^"\\])*")|,(?=\s*[}\]])', lambda m: m.group(1) or "", text)
+    return json.loads(text)
+
+
+CLOUD = "tag:cloud-claude"
+PEOPLE = {"autogroup:member", "autogroup:admin", "autogroup:owner", tp.OWNER_PLACEHOLDER}
+
+
+def can_include_cloud(src):
+    """Fail closed: only people and other tags are known not to cover cloud nodes."""
+    if src in PEOPLE:
+        return False
+    return not (src.startswith("tag:") and src != CLOUD)
+
+
+def test_cloud_sessions_reach_skift_and_nothing_else():
+    # The policy's own tests can only sample ports. This reads every rule.
+    policy = load_policy()
+    assert "acls" not in policy
+    grants = [g for g in policy["grants"] if any(map(can_include_cloud, g["src"]))]
+    assert grants == [{"src": [CLOUD], "dst": ["tag:skift"], "ip": ["tcp:80"]}]
+    assert not [r for r in policy["ssh"] if any(map(can_include_cloud, r["src"]))]
+    # Nor may the tag own tags, serve publicly, or auto-approve anything.
+    assert not [t for t, owners in policy["tagOwners"].items() if CLOUD in owners]
+    for attr in policy["nodeAttrs"]:
+        assert not any(map(can_include_cloud, attr["target"]))
+    assert CLOUD not in json.dumps(policy.get("autoApprovers", {}))
