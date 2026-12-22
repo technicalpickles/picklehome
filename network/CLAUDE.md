@@ -24,7 +24,17 @@ Diagnose **top-down**; stop at the layer that's actually failing. Don't open wit
 - `unifi_cli.py api get|put` paths are relative to `/proxy/network/api/s/default`; omit that prefix.
 - UniFi's `rssi` field is a normalized 0–95 scale, NOT dBm. Use `signal` for real diagnostics.
 
-Tailscale: `just tailscale` wraps `tailscale status`, and `just tailscale-audit` is the read-only key-expiry check (its docstring has the rules). `TOPOLOGY.md` has the device table. `tailscale-policy.hujson` is a copy of the live policy (the admin console is still the source of truth): refresh it with `just tailscale-policy-fetch`, and check it with `just tailscale-policy-validate`, which runs its tests on Tailscale's side without applying anything. Tests that need a person as their source use the placeholder `OWNER_LOGIN` so the owner's login stays out of this public repo; `just tailscale-policy-render | pbcopy` fills it in for pasting into the console.
+Tailscale: `just tailscale` wraps `tailscale status`, and `just tailscale-audit` is the read-only key-expiry check (its docstring has the rules). `TOPOLOGY.md` has the device table.
+
+Before editing `tailscale-policy.hujson`, read "Tailnet policy" in `README.md`: merging applies it to the live tailnet.
+
+| Rule for the tailnet policy | Enforced by (`tests/network`) |
+|---|---|
+| People reach every zone and Service except cloud sessions | `test_people_reach_every_zone_and_service_but_cloud_sessions` |
+| Cloud sessions reach skift on port 80 only | `test_cloud_sessions_reach_skift_and_nothing_else` |
+| Every tag's `tests` block covers every zone and Service | `test_every_tag_is_tested_against_every_zone_and_service` |
+| No doc keeps its own copy of the policy | `test_no_doc_carries_its_own_copy_of_the_policy` |
+| A production Service is tagged `tag:homelab` in the console | Nothing: it lives outside the repo, and CI cannot read it |
 
 ## Reference
 

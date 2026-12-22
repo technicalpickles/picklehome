@@ -1,4 +1,6 @@
-// DRAFT. Not applied. The live policy is still hand-edited in the admin console.
+// The tailnet's live policy. Git is the source of truth: a pull request runs
+// the tests below, and merging to main applies the file. The admin console is
+// locked. How to change it: network/README.md, "Tailnet policy".
 //
 // Review and rollout plan: docs/plans/2026-11-11-tailnet-policy-review.md
 // Why the tags look like this: docs/adr/0005-tailnet-tags-name-trust-zones.md
@@ -22,6 +24,7 @@
 		// Runs code nobody vetted.
 		"tag:ci-agent": ["autogroup:admin"], // remote Woodpecker agents
 		"tag:devhost":  ["autogroup:admin"], // dev VMs from homelab/devhost/new.sh; host the -dev services
+		"tag:cloud-claude": ["autogroup:admin"], // ephemeral Claude Code cloud sessions; reach skift only
 
 		// Remote foothold.
 		"tag:jumpbox": ["autogroup:admin"], // seapickle: inbound SSH only
@@ -38,11 +41,42 @@
 	],
 
 	"grants": [
-		// People reach everything. Tagged nodes are not members, so this is
-		// not the old wildcard: it covers user-owned devices only. An untagged
-		// machine signed in as the owner still counts as a person.
+		// People reach everything except tag:cloud-claude: a wildcard here would
+		// let a person's machine connect into a cloud session, which makes that
+		// session see it as a peer. So every other tag and every service is
+		// listed. Add new ones here or people cannot reach them;
+		// tests/network fails until you do. Subnet routes and shared-in machines
+		// would need listing too (there are none today).
+		// Tagged nodes are not members. An untagged machine signed in as the
+		// owner still counts as a person.
 		// kenny-chen is one on purpose: it runs operations the way the owner would.
-		{"src": ["autogroup:member"], "dst": ["*"], "ip": ["*"]},
+		{
+			"src": ["autogroup:member"],
+			"dst": [
+				"autogroup:member",
+				"autogroup:internet",
+				"tag:homelab",
+				"tag:skift",
+				"tag:ci",
+				"tag:webhost",
+				"tag:ci-agent",
+				"tag:devhost",
+				"tag:jumpbox",
+				"tag:thicket-second-brain",
+				"tag:thicket-bridge",
+				"svc:brineworks",
+				"svc:brineworks-dev",
+				"svc:bugsink",
+				"svc:nikke",
+				"svc:openclaw",
+				"svc:openclaw-dev",
+				"svc:openclaw-widgets",
+				"svc:openclaw-widgets-dev",
+				"svc:openwebui",
+				"svc:taskchampion",
+			],
+			"ip": ["*"],
+		},
 
 		// Remote Woodpecker agents dial the server's gRPC port.
 		{"src": ["tag:ci-agent"], "dst": ["tag:ci"], "ip": ["tcp:9000"]},
@@ -71,6 +105,9 @@
 		// skift's deploy.sh checks /healthz over the tailnet. skift is its own
 		// node (tsnet), so nothing on picklelab reaches it on localhost.
 		{"src": ["tag:homelab"], "dst": ["tag:skift"], "ip": ["tcp:80"]},
+
+		// Claude Code cloud sessions track work in skift and reach nothing else.
+		{"src": ["tag:cloud-claude"], "dst": ["tag:skift"], "ip": ["tcp:80"]},
 
 		// Deliberately absent: outbound grants for tag:ci, tag:webhost,
 		// tag:devhost, tag:jumpbox, tag:thicket-second-brain and tag:skift. Those
@@ -115,8 +152,9 @@
 
 	// Run on every save. A failing test blocks the save.
 	//
-	// Generated from one allow table: every tag is tested against every other
-	// zone and every service, so a grant added by accident fails the save.
+	// Written from one allow table: each tag is tested against the other zones
+	// and the services, so a grant added by accident fails the save. A new tag
+	// needs a block here and a deny entry in the other blocks.
 	//
 	// What these tests cannot say:
 	// - They are about tags, not machines. A node that has not been retagged
@@ -125,10 +163,54 @@
 	//   containers leave as picklelab, so read the tag:homelab test for them.
 	// - A deny for a service name that does not exist passes. Renaming a
 	//   service means updating these names.
-	// - A test source must be a login or a tag, so the owner's own network
-	//   access is asserted in the console copy only:
-	//     {"src": "<login>", "accept": ["tag:homelab:22", "tag:ci:443", "tag:jumpbox:22"]}
+	// - They name single ports. tests/network reads the rules themselves where
+	//   that matters (cloud sessions, the member list).
+	// - A test source must be a login or a tag, so people are tested as
+	//   OWNER_LOGIN.
 	"tests": [
+		// People keep their access, and cannot connect into a cloud session.
+		{
+			"src": "OWNER_LOGIN",
+			"accept": ["tag:homelab:22", "tag:jumpbox:22", "tag:skift:80", "svc:brineworks:443"],
+			"deny":   ["tag:cloud-claude:22", "tag:cloud-claude:80"],
+		},
+		{
+			"src":    "tag:cloud-claude",
+			"accept": ["tag:skift:80"],
+			"deny": [
+				"tag:ci:443",
+				"tag:ci:9000",
+				"tag:homelab:22",
+				"tag:ci-agent:22",
+				"tag:devhost:22",
+				"tag:jumpbox:22",
+				"tag:webhost:22",
+				"tag:webhost:443",
+				"tag:thicket-second-brain:443",
+				"tag:thicket-bridge:443",
+				"svc:brineworks:443",
+				"svc:bugsink:443",
+				"svc:nikke:443",
+				"svc:openclaw:443",
+				"svc:openclaw-widgets:443",
+				"svc:openwebui:443",
+				"svc:taskchampion:443",
+				"svc:brineworks-dev:443",
+				"svc:openclaw-dev:443",
+				"svc:openclaw-widgets-dev:443",
+				// Other ports on the zones above, so a wider grant fails the
+				// save. These are samples: tests/network pins the full list.
+				"tag:skift:22",
+				"tag:skift:443",
+				"tag:homelab:80",
+				"tag:homelab:443",
+				"tag:homelab:8123",
+				"tag:ci:80",
+				"tag:cloud-claude:22",
+				"OWNER_LOGIN:22",
+				"1.1.1.1:443",
+			],
+		},
 		{
 			"src": "tag:homelab",
 			"accept": [
@@ -140,6 +222,7 @@
 				"svc:openwebui:443",
 			],
 			"deny": [
+				"tag:cloud-claude:22",
 				"tag:ci:9000",
 				"tag:ci-agent:22",
 				"tag:devhost:22",
@@ -159,6 +242,7 @@
 		{
 			"src": "tag:ci",
 			"deny": [
+				"tag:cloud-claude:22",
 				"tag:homelab:22",
 				"tag:ci-agent:22",
 				"tag:devhost:22",
@@ -184,6 +268,7 @@
 			"src":    "tag:ci-agent",
 			"accept": ["tag:ci:9000"],
 			"deny": [
+				"tag:cloud-claude:22",
 				"tag:homelab:22",
 				"tag:ci:443",
 				"tag:devhost:22",
@@ -208,6 +293,7 @@
 		{
 			"src": "tag:webhost",
 			"deny": [
+				"tag:cloud-claude:22",
 				"tag:homelab:22",
 				"tag:ci:443",
 				"tag:ci:9000",
@@ -232,6 +318,7 @@
 		{
 			"src": "tag:devhost",
 			"deny": [
+				"tag:cloud-claude:22",
 				"tag:homelab:22",
 				"tag:ci:443",
 				"tag:ci:9000",
@@ -257,6 +344,7 @@
 		{
 			"src": "tag:jumpbox",
 			"deny": [
+				"tag:cloud-claude:22",
 				"tag:homelab:22",
 				"tag:ci:443",
 				"tag:ci:9000",
@@ -283,6 +371,7 @@
 			"src":    "tag:thicket-bridge",
 			"accept": ["tag:thicket-second-brain:443"],
 			"deny": [
+				"tag:cloud-claude:22",
 				"tag:homelab:22",
 				"tag:ci:443",
 				"tag:ci:9000",
@@ -307,6 +396,7 @@
 		{
 			"src": "tag:thicket-second-brain",
 			"deny": [
+				"tag:cloud-claude:22",
 				"tag:homelab:22",
 				"tag:ci:443",
 				"tag:ci:9000",
@@ -332,6 +422,7 @@
 		{
 			"src": "tag:skift",
 			"deny": [
+				"tag:cloud-claude:22",
 				"tag:homelab:22",
 				"tag:ci:443",
 				"tag:ci:9000",
@@ -356,7 +447,7 @@
 		},
 	],
 
-	// Mirrors sshTests in tailscale-policy.hujson. OWNER_LOGIN is a placeholder:
+	// OWNER_LOGIN is a placeholder:
 	// `just tailscale-policy-render` and `just tailscale-policy-validate` fill
 	// in the real login. A failing test blocks the save.
 	"sshTests": [

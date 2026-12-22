@@ -37,6 +37,38 @@ uv run --with dnspython network/resolve.py <hostname> [<hostname> ...]
 uv run --with playwright network/profile.py <url> --slow-ms 1000 --timeout 15
 ```
 
+## Tailnet policy
+
+`tailscale-policy.hujson` is the tailnet's live policy. Git is the source of truth and the admin console is locked: a pull request that touches the file runs its tests, and merging to `main` applies it (`.github/workflows/tailnet-policy.yml`). Merging changes real access at once. To undo a change, merge a revert.
+
+It is default-deny. A tag names a trust zone ([ADR 0005](../docs/adr/0005-tailnet-tags-name-trust-zones.md)), tagged nodes reach only what a grant lists, and people (`autogroup:member`) reach every destination in their grant's list.
+
+**Adding a service** (`svc:<name>`), before its first deploy:
+
+1. In the policy, add it to the member grant (or your own devices can't reach it) and to the `deny` list of every tag's `tests` block that shouldn't reach it.
+2. In the admin console, under [Services](https://login.tailscale.com/admin/services), define it with port 443 and tag it `tag:homelab`. The policy auto-approves picklelab as a host by that tag. The console lock covers the policy file only.
+
+
+**Adding a tag:** add it to `tagOwners` and to the member grant, give it only the grants it needs, and write its `tests` block plus a deny entry for it in the other blocks. `tag:cloud-claude` is the one tag left out of the member list, so that a person's machine can't connect into a cloud session.
+
+**Widening `tag:cloud-claude`:** it reaches skift on port 80 and nothing else, on purpose. One pull request changes all of these:
+
+- the grant, and in the `tag:cloud-claude` test block move the destination from `deny` to `accept`
+- the two comments in the policy that say "skift only"
+- the exact grant list in `tests/network/test_tailscale_policy.py` (`test_cloud_sessions_reach_skift_and_nothing_else`)
+- the row in [ADR 0005](../docs/adr/0005-tailnet-tags-name-trust-zones.md) and an entry in `CHANGELOG.md`
+
+**Checking a change** before pushing:
+
+```bash
+uv run pytest tests/network                                           # reads the rules
+just tailscale-policy-validate                                         # runs the policy's tests on Tailscale's side
+```
+
+`validate` applies nothing and needs `just dotenv` plus the sandbox off. `just tailscale-policy-fetch` copies the live policy over the file, to check for drift with `git diff`; it overwrites uncommitted edits.
+
+Tests that need a person as their source use the placeholder `OWNER_LOGIN`, so the owner's login stays out of this public repo. CI and `validate` fill it in.
+
 ## Secrets
 
 Scripts that talk to the CloudKey or Cloudflare require `.env` (generated via `just dotenv`):

@@ -1,3 +1,6 @@
+import json
+import re
+import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -69,3 +72,81 @@ def test_render_with_owner_needs_no_api(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["tailscale_policy.py", "render", str(f), "--owner", OWNER])
     assert tp.main() == 0
     assert capsys.readouterr().out == '{"src": "owner@example.com"}'
+
+
+def load_policy():
+    text = (REPO_NETWORK / "tailscale-policy.hujson").read_text()
+    # Drop // comments and trailing commas, leaving strings alone.
+    text = re.sub(r'("(?:\\.|[^"\\])*")|//[^\n]*', lambda m: m.group(1) or "", text)
+    text = re.sub(r'("(?:\\.|[^"\\])*")|,(?=\s*[}\]])', lambda m: m.group(1) or "", text)
+    return json.loads(text)
+
+
+CLOUD = "tag:cloud-claude"
+PEOPLE = {"autogroup:member", "autogroup:admin", "autogroup:owner", tp.OWNER_PLACEHOLDER}
+
+
+def can_include_cloud(src):
+    """Fail closed: only people and other tags are known not to cover cloud nodes."""
+    if src in PEOPLE:
+        return False
+    return not (src.startswith("tag:") and src != CLOUD)
+
+
+def test_cloud_sessions_reach_skift_and_nothing_else():
+    # The policy's own tests can only sample ports. This reads every rule.
+    policy = load_policy()
+    assert "acls" not in policy
+    grants = [g for g in policy["grants"] if any(map(can_include_cloud, g["src"]))]
+    assert grants == [{"src": [CLOUD], "dst": ["tag:skift"], "ip": ["tcp:80"]}]
+    assert not [r for r in policy["ssh"] if any(map(can_include_cloud, r["src"]))]
+    # Nor may the tag own tags, serve publicly, or auto-approve anything.
+    assert not [t for t, owners in policy["tagOwners"].items() if CLOUD in owners]
+    for attr in policy["nodeAttrs"]:
+        assert not any(map(can_include_cloud, attr["target"]))
+    assert CLOUD not in json.dumps(policy.get("autoApprovers", {}))
+
+
+def test_people_reach_every_zone_and_service_but_cloud_sessions():
+    # The member grant lists destinations, so a new tag or service must be added.
+    policy = load_policy()
+    [people] = [g for g in policy["grants"] if g["src"] == ["autogroup:member"]]
+    wanted = set(policy["tagOwners"]) - {CLOUD}
+    wanted |= set(re.findall(r"svc:[a-z0-9-]+", json.dumps(policy)))
+    served = set()
+    for script in REPO_NETWORK.parent.glob("homelab/services/*/deploy.sh"):
+        served |= set(re.findall(r"--service=(svc:[a-z0-9-]+)", script.read_text()))
+    assert served, "found no Services in the deploy scripts"
+    wanted |= served
+    wanted |= {"autogroup:member", "autogroup:internet"}
+    assert wanted - set(people["dst"]) == set()
+    for grant in policy["grants"]:
+        assert not {"*", "autogroup:tagged", CLOUD} & set(grant["dst"]), grant
+
+
+def test_every_tag_is_tested_against_every_zone_and_service():
+    # The policy's deny lists are kept by hand. A tag or Service added to the
+    # policy but not to them leaves that pair untested.
+    policy = load_policy()
+    [people] = [g for g in policy["grants"] if g["src"] == ["autogroup:member"]]
+    zones = set(policy["tagOwners"]) | {d for d in people["dst"] if d.startswith("svc:")}
+    blocks = {b["src"]: b for b in policy["tests"]}
+    assert set(policy["tagOwners"]) - set(blocks) == set(), "tags with no tests block"
+    missing = {}
+    for src in policy["tagOwners"]:
+        entries = blocks[src].get("accept", []) + blocks[src].get("deny", [])
+        gap = zones - {src} - {e.rsplit(":", 1)[0] for e in entries}
+        if gap:
+            missing[src] = sorted(gap)
+    assert not missing, "add an accept or deny entry to these tests blocks"
+
+
+def test_no_doc_carries_its_own_copy_of_the_policy():
+    # A pasted snippet goes stale and reads as something to add in the console.
+    root = REPO_NETWORK.parent
+    point_in_time = ("docs/plans/", "docs/superpowers/", "docs/adr/")
+    tracked = subprocess.run(["git", "ls-files", "*.md"], cwd=root, check=True,
+                             capture_output=True, text=True).stdout.split()
+    copies = [f for f in tracked if not f.startswith(point_in_time)
+              and re.search(r'"(tagOwners|grants|autoApprovers)"\s*:', (root / f).read_text())]
+    assert not copies, 'edit network/tailscale-policy.hujson; see network/README.md "Tailnet policy"'
