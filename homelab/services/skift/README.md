@@ -87,7 +87,7 @@ Josh does three things from his phone. An agent session on the Mac does the rest
 
 When something does need a person on picklelab (a `sudo` off the allowlist, or a root-only read), ssh from the phone straight to `picklelab` and type the sudo password there. The phone's key is in picklelab's `authorized_keys`. Going through the Mac does not work: the Mac's ssh to picklelab signs with the Automic Vault agent, which refuses a session that did not come from Claude.
 
-The tailnet policy is already done. `tag:skift` and a grant from `tag:homelab` (picklelab) to `tag:skift` on `tcp:80` (for `deploy.sh`'s health check, with an accept test) went live with the default-deny policy on 2026-12-07. The policy is applied from git, so a later change is a pull request against `network/tailscale-policy.hujson`. The Mac is an untagged member device and members reach every tag, so it needs no grant. Port 80 is skift's default tailnet port; native MCP over TLS (443) is off.
+The tailnet policy is already done. `tag:skift` and a grant from `tag:homelab` (picklelab) to `tag:skift` on `tcp:80` (for `deploy.sh`'s health check, with an accept test) went live with the default-deny policy on 2026-12-07. The policy is applied from git, so a later change is a pull request against `network/tailscale-policy.hujson`. The Mac is an untagged member device and the member grant lists `tag:skift`, so it needs no other grant. Port 80 is skift's default tailnet port; native MCP over TLS (443) is off.
 
 ### On the phone
 

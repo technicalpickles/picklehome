@@ -112,6 +112,11 @@ def test_people_reach_every_zone_and_service_but_cloud_sessions():
     [people] = [g for g in policy["grants"] if g["src"] == ["autogroup:member"]]
     wanted = set(policy["tagOwners"]) - {CLOUD}
     wanted |= set(re.findall(r"svc:[a-z0-9-]+", json.dumps(policy)))
+    served = set()
+    for script in REPO_NETWORK.parent.glob("homelab/services/*/deploy.sh"):
+        served |= set(re.findall(r"--service=(svc:[a-z0-9-]+)", script.read_text()))
+    assert served, "found no Services in the deploy scripts"
+    wanted |= served
     wanted |= {"autogroup:member", "autogroup:internet"}
     assert wanted - set(people["dst"]) == set()
     for grant in policy["grants"]:

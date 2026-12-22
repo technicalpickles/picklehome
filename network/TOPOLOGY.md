@@ -39,7 +39,8 @@ other by hostname (e.g. `picklelab`) or Tailscale IP (`100.x.y.z`).
 | iphone182 | 100.125.174.38 | iOS | Josh's iPhone |
 
 To expose a service on one device to another, bind to `0.0.0.0` (not `127.0.0.1`)
-and access via Tailscale hostname or IP. No port forwarding or firewall changes needed.
+and access via Tailscale hostname or IP. No port forwarding or firewall changes needed
+from a personal device; tagged nodes need a grant (README.md, "Tailnet policy").
 
 ```bash
 just tailscale           # show all tailnet devices + status

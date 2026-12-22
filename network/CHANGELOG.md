@@ -37,6 +37,18 @@ Most recent first. Use `just unifi-wifi config` and `just bgw wifi` to inspect c
 
 ---
 
+## 2026-12-22
+
+### Tailnet policy: tag for Claude Code cloud sessions, explicit member list
+
+**What:** `tag:cloud-claude` reaches `tag:skift` on port 80. The member grant lists every other tag and service instead of `*`.
+
+**Why:** cloud sessions should track work in skift and see nothing else on the tailnet.
+
+**Verify:** on the first real cloud node, check that `tailscale status` there shows no personal devices.
+
+---
+
 ## 2026-08-20
 
 ### Upstairs AC HD 5GHz: mode=medium (16 dBm) → custom (13 dBm)

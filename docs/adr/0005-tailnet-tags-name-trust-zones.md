@@ -29,6 +29,7 @@ A tag names a trust zone. Trust decides what a node may host and who may rely on
 | Public-facing | `tag:ci`, `tag:webhost` | woodpecker sidecar, impressed-hosting | Their own public endpoint | None for the identity. Woodpecker's containers leave as picklelab, so they get `tag:homelab`'s grants. |
 | Runs unvetted code | `tag:ci-agent`, `tag:devhost` | remote CI agents, dev VMs | `tag:devhost`: its `-dev` copies of the services. `tag:ci-agent`: nothing. | `tag:ci-agent` to the CI server's gRPC port. `tag:devhost` none. |
 | Remote foothold | `tag:jumpbox` | seapickle | Nothing | None |
+| Ephemeral cloud (added 2026-12-22) | `tag:cloud-claude` | Claude Code cloud sessions | Nothing, and people can't connect in | `tag:skift` on port 80 |
 | App pair | `tag:thicket-bridge`, `tag:thicket-second-brain` | the two thicket nodes | Their own endpoint | Bridge to second-brain on 443 |
 
 Rules that follow:

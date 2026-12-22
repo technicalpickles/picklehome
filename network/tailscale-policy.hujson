@@ -1,4 +1,6 @@
-// DRAFT. Not applied. The live policy is still hand-edited in the admin console.
+// The tailnet's live policy. Git is the source of truth: a pull request runs
+// the tests below, and merging to main applies the file. The admin console is
+// locked. How to change it: network/README.md, "Tailnet policy".
 //
 // Review and rollout plan: docs/plans/2026-11-11-tailnet-policy-review.md
 // Why the tags look like this: docs/adr/0005-tailnet-tags-name-trust-zones.md
@@ -150,8 +152,9 @@
 
 	// Run on every save. A failing test blocks the save.
 	//
-	// Generated from one allow table: every tag is tested against every other
-	// zone and every service, so a grant added by accident fails the save.
+	// Written from one allow table: each tag is tested against the other zones
+	// and the services, so a grant added by accident fails the save. A new tag
+	// needs a block here and a deny entry in the other blocks.
 	//
 	// What these tests cannot say:
 	// - They are about tags, not machines. A node that has not been retagged
@@ -160,9 +163,10 @@
 	//   containers leave as picklelab, so read the tag:homelab test for them.
 	// - A deny for a service name that does not exist passes. Renaming a
 	//   service means updating these names.
-	// - A test source must be a login or a tag, so the owner's own network
-	//   access is asserted in the console copy only:
-	//     {"src": "<login>", "accept": ["tag:homelab:22", "tag:ci:443", "tag:jumpbox:22"]}
+	// - They name single ports. tests/network reads the rules themselves where
+	//   that matters (cloud sessions, the member list).
+	// - A test source must be a login or a tag, so people are tested as
+	//   OWNER_LOGIN.
 	"tests": [
 		// People keep their access, and cannot connect into a cloud session.
 		{
@@ -443,7 +447,7 @@
 		},
 	],
 
-	// Mirrors sshTests in tailscale-policy.hujson. OWNER_LOGIN is a placeholder:
+	// OWNER_LOGIN is a placeholder:
 	// `just tailscale-policy-render` and `just tailscale-policy-validate` fill
 	// in the real login. A failing test blocks the save.
 	"sshTests": [

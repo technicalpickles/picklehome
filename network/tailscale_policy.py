@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-Tailnet policy file: fetch the live copy into git, and validate a local file
-against Tailscale's validate endpoint.
+Tailnet policy file: validate a local file against Tailscale's validate
+endpoint, render it, or fetch the live copy.
 
-The live policy is still edited in the admin console. `fetch` copies it into
-network/tailscale-policy.hujson so changes show up as reviewable diffs; git is
-a copy, not the source of truth, until the gitops cutover.
+network/tailscale-policy.hujson in git is the source of truth; merging to main
+applies it (.github/workflows/tailnet-policy.yml). `fetch` overwrites the file
+with the live policy, to check for drift with `git diff`.
 
 `validate` posts a file to /acl/validate, which parses it and runs its
 `tests` and `sshTests` without applying anything. The endpoint returns HTTP

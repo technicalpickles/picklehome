@@ -4,6 +4,8 @@
 
 Standing up a new `svc:<name>` Service has a required order that's easy to get wrong on a first deploy; the `tailscale-cli` skill has it. The default here is loopback bind + `serve` (see README.md); the `tailscale-serve-patterns` skill covers the alternatives and identity-header auth.
 
+A new Service or tag also needs a change to `network/tailscale-policy.hujson`, or your own devices can't reach it: see "Tailnet policy" in `network/README.md`.
+
 ## When adding a new service with bind mounts
 
 Before writing any compose or Dockerfile, answer:
