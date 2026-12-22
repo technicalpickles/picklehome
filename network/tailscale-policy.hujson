@@ -22,6 +22,7 @@
 		// Runs code nobody vetted.
 		"tag:ci-agent": ["autogroup:admin"], // remote Woodpecker agents
 		"tag:devhost":  ["autogroup:admin"], // dev VMs from homelab/devhost/new.sh; host the -dev services
+		"tag:cloud-claude": ["autogroup:admin"], // ephemeral Claude Code cloud sessions; reach skift only
 
 		// Remote foothold.
 		"tag:jumpbox": ["autogroup:admin"], // seapickle: inbound SSH only
@@ -71,6 +72,9 @@
 		// skift's deploy.sh checks /healthz over the tailnet. skift is its own
 		// node (tsnet), so nothing on picklelab reaches it on localhost.
 		{"src": ["tag:homelab"], "dst": ["tag:skift"], "ip": ["tcp:80"]},
+
+		// Claude Code cloud sessions track work in skift and reach nothing else.
+		{"src": ["tag:cloud-claude"], "dst": ["tag:skift"], "ip": ["tcp:80"]},
 
 		// Deliberately absent: outbound grants for tag:ci, tag:webhost,
 		// tag:devhost, tag:jumpbox, tag:thicket-second-brain and tag:skift. Those
@@ -130,6 +134,32 @@
 	//     {"src": "<login>", "accept": ["tag:homelab:22", "tag:ci:443", "tag:jumpbox:22"]}
 	"tests": [
 		{
+			"src":    "tag:cloud-claude",
+			"accept": ["tag:skift:80"],
+			"deny": [
+				"tag:ci:443",
+				"tag:ci:9000",
+				"tag:homelab:22",
+				"tag:ci-agent:22",
+				"tag:devhost:22",
+				"tag:jumpbox:22",
+				"tag:webhost:22",
+				"tag:webhost:443",
+				"tag:thicket-second-brain:443",
+				"tag:thicket-bridge:443",
+				"svc:brineworks:443",
+				"svc:bugsink:443",
+				"svc:nikke:443",
+				"svc:openclaw:443",
+				"svc:openclaw-widgets:443",
+				"svc:openwebui:443",
+				"svc:taskchampion:443",
+				"svc:brineworks-dev:443",
+				"svc:openclaw-dev:443",
+				"svc:openclaw-widgets-dev:443",
+			],
+		},
+		{
 			"src": "tag:homelab",
 			"accept": [
 				"tag:ci:443",
@@ -140,6 +170,7 @@
 				"svc:openwebui:443",
 			],
 			"deny": [
+				"tag:cloud-claude:22",
 				"tag:ci:9000",
 				"tag:ci-agent:22",
 				"tag:devhost:22",
@@ -159,6 +190,7 @@
 		{
 			"src": "tag:ci",
 			"deny": [
+				"tag:cloud-claude:22",
 				"tag:homelab:22",
 				"tag:ci-agent:22",
 				"tag:devhost:22",
@@ -184,6 +216,7 @@
 			"src":    "tag:ci-agent",
 			"accept": ["tag:ci:9000"],
 			"deny": [
+				"tag:cloud-claude:22",
 				"tag:homelab:22",
 				"tag:ci:443",
 				"tag:devhost:22",
@@ -208,6 +241,7 @@
 		{
 			"src": "tag:webhost",
 			"deny": [
+				"tag:cloud-claude:22",
 				"tag:homelab:22",
 				"tag:ci:443",
 				"tag:ci:9000",
@@ -232,6 +266,7 @@
 		{
 			"src": "tag:devhost",
 			"deny": [
+				"tag:cloud-claude:22",
 				"tag:homelab:22",
 				"tag:ci:443",
 				"tag:ci:9000",
@@ -257,6 +292,7 @@
 		{
 			"src": "tag:jumpbox",
 			"deny": [
+				"tag:cloud-claude:22",
 				"tag:homelab:22",
 				"tag:ci:443",
 				"tag:ci:9000",
@@ -283,6 +319,7 @@
 			"src":    "tag:thicket-bridge",
 			"accept": ["tag:thicket-second-brain:443"],
 			"deny": [
+				"tag:cloud-claude:22",
 				"tag:homelab:22",
 				"tag:ci:443",
 				"tag:ci:9000",
@@ -307,6 +344,7 @@
 		{
 			"src": "tag:thicket-second-brain",
 			"deny": [
+				"tag:cloud-claude:22",
 				"tag:homelab:22",
 				"tag:ci:443",
 				"tag:ci:9000",
@@ -332,6 +370,7 @@
 		{
 			"src": "tag:skift",
 			"deny": [
+				"tag:cloud-claude:22",
 				"tag:homelab:22",
 				"tag:ci:443",
 				"tag:ci:9000",
