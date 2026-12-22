@@ -121,3 +121,20 @@ def test_people_reach_every_zone_and_service_but_cloud_sessions():
     assert wanted - set(people["dst"]) == set()
     for grant in policy["grants"]:
         assert not {"*", "autogroup:tagged", CLOUD} & set(grant["dst"]), grant
+
+
+def test_every_tag_is_tested_against_every_zone_and_service():
+    # The policy's deny lists are kept by hand. A tag or Service added to the
+    # policy but not to them leaves that pair untested.
+    policy = load_policy()
+    [people] = [g for g in policy["grants"] if g["src"] == ["autogroup:member"]]
+    zones = set(policy["tagOwners"]) | {d for d in people["dst"] if d.startswith("svc:")}
+    blocks = {b["src"]: b for b in policy["tests"]}
+    assert set(policy["tagOwners"]) - set(blocks) == set(), "tags with no tests block"
+    missing = {}
+    for src in policy["tagOwners"]:
+        entries = blocks[src].get("accept", []) + blocks[src].get("deny", [])
+        gap = zones - {src} - {e.rsplit(":", 1)[0] for e in entries}
+        if gap:
+            missing[src] = sorted(gap)
+    assert not missing, "add an accept or deny entry to these tests blocks"
