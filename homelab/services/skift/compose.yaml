@@ -1,6 +1,6 @@
-# skift (steading-ai/skift v0.5.3) and the PostgreSQL it keeps its graph in.
+# skift (steading-ai/skift v0.5.4) and the PostgreSQL it keeps its graph in.
 #
-# Adapted from the docker-compose.yaml attached to the v0.5.3 release, which pins both
+# Adapted from the docker-compose.yaml attached to the v0.5.4 release, which pins both
 # images by digest. To upgrade, download the next release's docker-compose.yaml and
 # carry its two image lines (and only those) over; Renovate does the same for the digests.
 # What differs from upstream, and why:
@@ -21,7 +21,7 @@ name: skift
 
 services:
   postgres:
-    image: docker.io/library/postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    image: docker.io/library/postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     environment:
       POSTGRES_USER: skift
       POSTGRES_PASSWORD: ${SKIFT_POSTGRES_PASSWORD:?set via .env.vars / 1Password}
@@ -39,7 +39,7 @@ services:
     restart: unless-stopped
 
   skift:
-    image: ghcr.io/steading-ai/skift:0.5.3@sha256:de340ea3e7355e088600e5022555f1d1038013b3d350735b0ec90645d10a1afb
+    image: ghcr.io/steading-ai/skift:0.5.4@sha256:bb82b2a17bb64ffbd678252a78a261a562966db22b2f74c590c31f911c060f81
     user: "65532:65532"
     # The image has no entrypoint: the command names the binary.
     command: ["skift", "serve"]
