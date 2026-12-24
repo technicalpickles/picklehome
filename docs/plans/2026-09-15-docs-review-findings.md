@@ -206,7 +206,7 @@ step. It fails at container start with an empty environment. Rules to add:
 
 ### Root
 
-- CLAUDE.md:42-69 Secrets: no `op run`. CLAUDE.md:205-217 missing nikke/disk-hygiene/disk_monitor. CLAUDE.md:104-111 missing Moen Flo. CLAUDE.md:175 scripts/ omits `locations-filter.jq`, `secret_entry.py`. Directories omits `homelab/config/`, `homelab/dev/`, `homelab/scripts/`, `docs/superpowers/plans/`, `docs/research/`, floor plan.
+- CLAUDE.md:42-69 Secrets: no `op run`. CLAUDE.md:205-217 missing nikke/disk-hygiene/disk_monitor. CLAUDE.md:104-111 missing Moen Flo. CLAUDE.md:175 scripts/ omits `locations-filter.jq`, `secret_entry.py`. Directories omits `homelab/config/`, `homelab/dev/`, `homelab/scripts/`, `docs/plans/`, `docs/research/`, floor plan.
 - README.md:87 homelab blurb ("a couple of small APIs") vs 14 services incl. two always-on Claude agents, CI, openclaw, open-webui. "What's Here" omits nest (predates README's last edit 2026-07-11), lg, birdfeeder, water.
 - docs/CONVENTIONS.md: zero mentions of `docs/research/`, `docs/superpowers/`, `.parkinglot/`. Naming rule violated by `docs/plans/kenny-deploy-options.md`.
 
@@ -238,7 +238,7 @@ ticked boxes, implemented or not. Do not read checkboxes as status.
 | docs/plans/2026-03-28-garage-aladdin-design.md + -impl.md | Mandates `genie-partner-sdk` + OAuth (design:5,40; impl:26-34,265-268,305-338). Code uses direct AWS Cognito + `api.smartgarage.systems` (garage/aladdin/auth.py:12-17). Zero "genie" in code. Deliberate pivot, never noted. |
 | docs/plans/2026-09-04-moen-flo-plan.md:538-545 | Says `FLO_USE_SSO` defaults True; shipped water/flo/auth.py:53-61 defaults False after live testing. Also missing: `--sink av` Automic Vault mode added to `scripts/secret_entry.py`. |
 | docs/plans/2026-07-21-open-terminal-plan.md:15 | Pins `open-terminal:0.11.34`, "bump deliberately, not `:latest`". open-webui/compose.yaml:48 uses floating `:slim` (commit 984e9fd). Policy change undocumented. |
-| docs/superpowers/plans/2026-09-13-homelab-service-deploy-redesign.md:19 | Says backup migration is "(see Task 11)"; the plan's own :620 note admits this is wrong. Line 19 uncorrected. |
+| docs/plans/2026-09-13-homelab-service-deploy-redesign.md:19 | Says backup migration is "(see Task 11)"; the plan's own :620 note admits this is wrong. Line 19 uncorrected. |
 | docs/plans/2026-08-10-homelab-service-deploy-design.md | Top marker (:30) is correct. Body never reconciled: :47 says `just` runs on the host (it doesn't; Justfile:161 calls deploy.sh); :47 "no local checkout needed" (false); :55 says deploy.sh runs `op run` (it's in the unit; :108 says so, doc self-contradicts); :55 dynamic token selection (static); :34 says compose.picklelab.yaml goes away (stays for 3); :41 frames homelab/dev extraction as open (shipped ca5ad68); :79 "still builds and scp's a `.env`" (false for 12/13). |
 
 **Stale "not implemented" headers on shipped work:** 2026-03-16 climate-restructure ("Planned"), 2026-05-24 locks-health ("Status: design"; also extended with `is_wedged`, `bridge_offline_reason` not in design), 2026-06-18 woodpecker ("pending implementation plan"), 2026-06-30 openclaw ("ready to implement", 63+ commits since), 2026-07-21 open-terminal-design ("pending implementation plan"), 2026-09-10 climate-seasonal ("design approved, not implemented").
@@ -306,7 +306,7 @@ Ordered so each step is independently mergeable. Slugs, not numbers.
   (`planned | in-progress | implemented YYYY-MM-DD | superseded by <doc> |
   abandoned`), a "partial implementation names which sections" rule, a
   "checkboxes are not status" note, and descriptions of `docs/research/`,
-  `docs/superpowers/plans/`, `.parkinglot/`. Then sweep: fix the six stale
+  `docs/plans/`, `.parkinglot/`. Then sweep: fix the six stale
   headers, the four superseded docs, annotate the six divergences in Part 3,
   reconcile the 2026-08-10 design body, rename kenny-deploy-options.md.
   Link the four orphan research docs from their consuming READMEs.

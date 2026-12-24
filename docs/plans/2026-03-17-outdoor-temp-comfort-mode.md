@@ -1,7 +1,5 @@
 # Outdoor Temperature Comfort Mode Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Pull outdoor temperature from nearby public Ambient Weather Network stations and use it to automatically select between Comfort Cool (`smart1`) and Comfort Heat (`smart2`) in the Ecobee schedule.
 
 **Architecture:** A new `climate/ambient/` module wraps `aioambient.OpenAPI` (no API key needed, public data) to discover nearby outdoor stations and read their current `tempf`. A `weather.yaml` config stores chosen station MAC addresses and heat/cool thresholds. New CLI subcommands in `climate/sync.py` expose discovery, current-temp display, and comfort-mode switching (edit `schedule.yaml` → sync to Ecobee).

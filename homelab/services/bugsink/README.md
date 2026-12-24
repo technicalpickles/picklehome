@@ -2,7 +2,7 @@
 
 Self-hosted error tracker for the Brent stack. Speaks the Sentry SDK protocol, groups events into issues, and tracks resolve and regress. brineworks-server reports its own exceptions here, and brined-almanac ships Brent's failed tool calls here. Almanac polls it to decide when to file a GitHub issue.
 
-Why Bugsink and not GlitchTip or Sentry self-hosted: the brined-almanac plan `docs/superpowers/plans/2026-11-09-error-tracker.md` (Appendix B).
+Why Bugsink and not GlitchTip or Sentry self-hosted: the brined-almanac plan `docs/plans/2026-11-09-error-tracker.md` (Appendix B).
 
 ## Architecture
 

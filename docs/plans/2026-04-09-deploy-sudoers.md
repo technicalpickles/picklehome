@@ -1,7 +1,5 @@
 # Deploy Sudoers Setup
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Enable non-interactive (no TTY, no password prompt) deploys from Mac to picklelab by granting `technicalpickles` passwordless sudo for a narrow set of deploy commands.
 
 **Architecture:** A sudoers drop-in file at `/etc/sudoers.d/deploy-ops` allowlists specific commands (mkdir, ln, systemctl, chown, tailscale, setfacl, useradd, usermod, apt-get, restic). A setup script installs it idempotently. Deploy scripts and Justfile tasks are updated to drop the `-t` (TTY) flag from SSH calls.

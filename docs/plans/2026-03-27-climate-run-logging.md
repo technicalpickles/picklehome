@@ -1,7 +1,5 @@
 # Climate Auto-Switch Run Logging Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Add structured JSONL run logging and last-state tracking to the climate comfort-switch auto command, so every run captures thermostat state, outdoor temp, and the mode decision. Enable no-op detection (skip schedule push when mode hasn't changed) while always fetching fresh thermostat data.
 
 **Architecture:** New `climate/runlog.py` module handles reading/writing the JSONL log and last-state file. The `cmd_comfort_switch` function in `sync.py` is refactored to always fetch thermostat status, check last-state for no-op, and write both files after every run. File paths come from a `CLIMATE_DATA_DIR` env var (defaulting to `~/.local/state/picklehome`).

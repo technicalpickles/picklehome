@@ -1,7 +1,5 @@
 # Hue Integration Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Add Philips Hue control to the `lighting/` module (pairing, lights, scenes, groups, sensors, buttons) matching the Lutron Caseta CLI pattern.
 
 **Architecture:** `aiohue` (async, Hue v2 API) connects to the bridge via HTTPS with an API key. `hue.py` holds bridge connection + device commands; `hue_cli.py` is the CLI entrypoint dispatching subcommands. Secrets flow through 1Password → `.env.template` → `.env`.

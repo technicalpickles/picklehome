@@ -83,7 +83,7 @@ Rotating it later is the same flow, then `just deploy-openclaw`, then delete the
 Powers the `goplaces-node` compose service — an isolated container that holds
 `GOOGLE_PLACES_API_KEY` separately from every other secret this deploy uses (inference
 keys, Telegram token). Full design/verification history:
-`docs/superpowers/plans/2026-07-07-goplaces-node-picklelab-deploy.md` and
+`docs/plans/2026-07-07-goplaces-node-picklelab-deploy.md` and
 `docs/setup-notes.md`'s "goplaces node" section, both in the `pickleclaw` repo.
 
 1. Create (or reuse) a GCP project, enable **Places API (New)** and **Routes API**,
@@ -220,7 +220,7 @@ Also confirm `show_widget` is actually allowlisted — it's `profiles: []` in Op
 
 All of `/srv/data/openclaw` is picked up by the nightly restic job. `bin/` is reproducible from a future committed manifest, so it's covered but not load-bearing. `/opt/pickleclaw` is deliberately outside `/srv/data`: it's a disposable source checkout, not state — see `deploy.sh`'s clone/pull step.
 
-**Ongoing workspace sync** is automated via an in-container `openclaw cron` job (`workspace-git-sync`, hourly): commits local changes, `git pull --rebase`, pushes; a real rebase conflict now aborts cleanly and surfaces as a failed cron run instead of guessing (the earlier LLM conflict-escalation was removed 2026-09-12 — see `pickleclaw`'s `docs/superpowers/specs/2026-07-15-workspace-branch-model-design.md` for why: it could wedge the tree and destroy an hour of agent memory on the next run when its model was unavailable). One writer per branch: picklelab pushes `main`, the dev VM pushes `dev`. Registered idempotently by `deploy.sh`. Git auth is HTTPS + a fine-grained PAT (`OPENCLAW_WORKSPACE_GITHUB_TOKEN`) via a `GIT_ASKPASS` helper, not the SSH deploy key above — the container image has no ssh client. See `docs/plans/2026-07-04-workspace-git-sync-picklelab-rollout.md` (historical rollout, describes the now-removed escalation) and `pickleclaw`'s `scripts/workspace-git-sync.sh` / `docs/setup-notes.md` "Workspace git backup".
+**Ongoing workspace sync** is automated via an in-container `openclaw cron` job (`workspace-git-sync`, hourly): commits local changes, `git pull --rebase`, pushes; a real rebase conflict now aborts cleanly and surfaces as a failed cron run instead of guessing (the earlier LLM conflict-escalation was removed 2026-09-12 — see `pickleclaw`'s `docs/design/2026-07-15-workspace-branch-model-design.md` for why: it could wedge the tree and destroy an hour of agent memory on the next run when its model was unavailable). One writer per branch: picklelab pushes `main`, the dev VM pushes `dev`. Registered idempotently by `deploy.sh`. Git auth is HTTPS + a fine-grained PAT (`OPENCLAW_WORKSPACE_GITHUB_TOKEN`) via a `GIT_ASKPASS` helper, not the SSH deploy key above — the container image has no ssh client. See `docs/plans/2026-07-04-workspace-git-sync-picklelab-rollout.md` (historical rollout, describes the now-removed escalation) and `pickleclaw`'s `scripts/workspace-git-sync.sh` / `docs/setup-notes.md` "Workspace git backup".
 
 ## Skills
 

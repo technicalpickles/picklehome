@@ -1,7 +1,5 @@
 # Documentation Gaps Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Fill documentation gaps identified by analyzing 45+ Explore agent invocations across session logs. Eliminate repeated re-exploration of areas that should be self-documenting.
 
 **Architecture:** Five new/updated docs, each modeled on the network/CLAUDE.md pattern (command reference, architecture notes, findings). No code changes, docs only.

@@ -1,7 +1,5 @@
 # TaskChampion Sync: Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Self-host a TaskChampion sync server on picklelab and configure the Mac's Taskwarrior to use it.
 
 **Architecture:** Docker Compose service following the homelab pattern (loopback bind, Tailscale Services for TLS, /srv/data bind mount, systemd unit). Encryption secret stays Mac-side via fnox; server only sees opaque blobs.
