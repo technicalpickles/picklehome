@@ -1,7 +1,5 @@
 # UniFi CLI Reorganization Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Reorganize the three UniFi CLI scripts (`unifi-wifi.py`, `usg.py`, `unifi-api.py`) into a single `unifi` entrypoint with `wifi` and `usg` subcommand groups, plus top-level commands for general client/device management.
 
 **Architecture:** Create `network/unifi_cli.py` as the single entrypoint with nested argparse subparsers. Move command functions into focused modules under `network/unifi/`: `wifi.py` for RF/AP commands, `usg.py` for gateway commands, and the shared helpers + top-level commands stay in `unifi_cli.py` itself. The existing `network/unifi.py` (auth/session) becomes `network/unifi/__init__.py`. The old `network/unifi-wifi.py`, `network/usg.py`, and `network/unifi-api.py` files are deleted after migration.

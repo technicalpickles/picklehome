@@ -1,7 +1,5 @@
 # UniFi WiFi Checkup Enhancements: Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Add four usability improvements to `unifi-wifi.py`: `--summary` flag for rfscan, `--sort` flag for aps, bare `roaming` for watched devices, and a composite `checkup` command.
 
 **Architecture:** All changes are in `network/unifi-wifi.py` (CLI + functions) with one env var addition (`UNIFI_WATCHED_DEVICES`) wired through the existing 1Password → `.env` pattern. Each feature builds on existing functions. `checkup` composes the others.

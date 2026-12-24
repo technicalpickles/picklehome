@@ -1,7 +1,5 @@
 # Locks Health Aggregation Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Aggregate per-lock signals (bridge online, lock reachable, battery, data freshness) into a three-tier health verdict (healthy/warning/unhealthy) displayed in `just locks status`.
 
 **Architecture:** Add derived `@property` methods to the existing `YaleLock` dataclass (matching the existing `is_stale` / `battery_valid` pattern). Capture one additional field from Yale's API for diagnostic display. All health logic is a pure function of `YaleLock`, making it easy to unit-test without mocking.

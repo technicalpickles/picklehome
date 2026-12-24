@@ -191,7 +191,7 @@ echo "==> Installing the pickleclaw deploy key (if provided)"
 # Read-only SSH deploy key for github.com/technicalpickles/pickleclaw -- used only to
 # clone/pull gog-mcp's source (nodes/gog-mcp/), which lives in that private repo, not
 # this one (unlike goplaces-node, which is open source and checked in here directly).
-# See docs/superpowers/specs/2026-08-26-gog-mcp-picklelab-rollout-design.md in the
+# See docs/design/2026-08-26-gog-mcp-picklelab-rollout-design.md in the
 # pickleclaw repo.
 PICKLECLAW_DEPLOY_KEY_FILE="$DATA_DIR/ssh/pickleclaw_deploy_key"
 PICKLECLAW_KEY_B64=$(resolve_picklehome_var OPENCLAW_PICKLECLAW_DEPLOY_KEY_B64 2>/dev/null || true)
@@ -495,7 +495,7 @@ ALLOW_FROM_JSON=$(echo "${OPENCLAW_ALLOWED_CHAT_IDS:?required}" | tr ',' '\n' | 
 # (node-routed exec precheck resolves bare command names against an empty PATH,
 # so a node's own allowlist can never satisfy it under gateway allowlist mode --
 # would make every goplaces search prompt for approval). Flip tracked by
-# taskwarrior 189ae39b. Design: docs/superpowers/specs/2026-07-11-exec-allowlist-
+# taskwarrior 189ae39b. Design: docs/design/2026-07-11-exec-allowlist-
 # hardening-design.md (pickleclaw repo). Do not flip this line until #104798 is
 # fixed and re-verified on the dev VM -- and check the dev VM's own tools.exec
 # value is actually on allowlist/on-miss before assuming a soak is underway.

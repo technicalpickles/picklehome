@@ -1,7 +1,5 @@
 # Climate Auto-Switch Scheduling on Picklelab
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Run `climate comfort-switch auto` on a regular interval on the homelab (picklelab), replacing macOS Keychain-based auth with a cross-platform approach.
 
 **Architecture:** Move the Ecobee API key into `.env` via 1Password (like all other secrets). Store OAuth tokens (access + refresh) in a local JSON file that the code reads/writes at runtime, since tokens rotate on every API call. Deploy as a systemd timer on picklelab.

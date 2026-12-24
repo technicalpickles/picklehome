@@ -1,7 +1,5 @@
 # Climate Seasonal Switching Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Make the seasonal comfort-mode switcher idempotent and self-healing by treating the thermostat as the source of truth, and stop it overwriting device settings a human deliberately chose.
 
 **Architecture:** `schedule.yaml` stops encoding the season — occupied slots use a virtual `comfort` ref resolved to `smart1`/`smart2` immediately before a push. Each run decides the mode from a 24-hour mean of logged outdoor temperatures, builds the desired 7×48 schedule array, diffs it against the live program, and pushes only on difference. There is no local record of the mode, so nothing can desync from the device.

@@ -84,5 +84,5 @@ Backlog: skift project `picklehome`. Sub-projects use a dotted hierarchy (`pickl
 
 Before writing docs, read `docs/CONVENTIONS.md` (where a fact belongs: code comments, README, CLAUDE.md, the backlog, or agent memory). A module's CLAUDE.md starts with `@README.md` rather than repeating it.
 
-- docs/plans/ and docs/superpowers/plans/: point-in-time design documents. A "Status:" header or a checkbox list in one is a snapshot from when it was written, not a claim about today; check the code and `git log` before trusting either.
+- docs/plans/: point-in-time design documents. A "Status:" header or a checkbox list in one is a snapshot from when it was written, not a claim about today; check the code and `git log` before trusting either.
 - `.parkinglot/`: gitignored session handoffs (park/unpark); not documentation

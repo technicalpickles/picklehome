@@ -1,7 +1,5 @@
 # Climate Auto-Switch Docker Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Containerize the climate comfort-switch timer so it runs as a Docker image on picklelab, with deps baked in and local macOS testing support.
 
 **Architecture:** Slim Python Docker image built from `homelab/services/climate-auto-switch/`, with repo root as build context. `uv sync` at build time bakes in deps. Compose files handle env differences between local (Mac) and picklelab. Systemd timer triggers `docker compose run --rm`. Ecobee token file persisted via bind mount.

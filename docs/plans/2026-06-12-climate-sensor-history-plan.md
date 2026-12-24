@@ -1,7 +1,5 @@
 # Climate Sensor History Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Add `just climate-history`, an on-demand command that reads room-sensor temperature and occupancy history from the Ecobee `runtimeReport` API.
 
 **Architecture:** New `climate/ecobee/history.py` holds pure parse/summarize/format functions plus one I/O function (`fetch_runtime_report`). A `cmd_history` in `climate/sync.py` wires them: fetch the report per managed thermostat, parse the sensor columns into per-sensor series, summarize hourly (single day) or daily (multi-day), and print. Mirrors the existing `status.py` split (pure logic separate from I/O) so the logic is testable offline.

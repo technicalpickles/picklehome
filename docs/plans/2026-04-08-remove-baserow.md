@@ -1,7 +1,5 @@
 # Remove Baserow Service
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Fully remove the Baserow PRM service from picklelab and the repo, since we've moved to Brineworks.
 
 **Architecture:** Server teardown first (stop service, remove data), then repo cleanup (delete files, update references), then memory/task hygiene. Single commit for repo changes.
