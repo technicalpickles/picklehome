@@ -49,13 +49,13 @@ It is default-deny. A tag names a trust zone ([ADR 0005](../docs/adr/0005-tailne
 2. In the admin console, under [Services](https://login.tailscale.com/admin/services), define it with port 443 and tag it `tag:homelab`. The policy auto-approves picklelab as a host by that tag. The console lock covers the policy file only.
 
 
-**Adding a tag:** add it to `tagOwners` and to the member grant, give it only the grants it needs, and write its `tests` block plus a deny entry for it in the other blocks. `tag:cloud-claude` is the one tag left out of the member list, so that a person's machine can't connect into a cloud session.
+**Adding a tag:** add it to `tagOwners` and to the member grant, give it only the grants it needs, and write its `tests` block plus a deny entry for it in the other blocks. `tag:cloud-claude` and `tag:mill` are left out of the member list, so that a person's machine can't connect into a cloud session or mill's VM.
 
-**Widening `tag:cloud-claude`:** it reaches skift on port 80 and nothing else, on purpose. One pull request changes all of these:
+**Widening `tag:cloud-claude` or `tag:mill`:** each reaches skift on port 80 and nothing else, on purpose. One pull request changes all of these:
 
-- the grant, and in the `tag:cloud-claude` test block move the destination from `deny` to `accept`
+- the grant, and in the tag's own test block move the destination from `deny` to `accept`
 - the two comments in the policy that say "skift only"
-- the exact grant list in `tests/network/test_tailscale_policy.py` (`test_cloud_sessions_reach_skift_and_nothing_else`)
+- the exact grant list in `tests/network/test_tailscale_policy.py` (`test_skift_only_tags_reach_skift_and_nothing_else`)
 - the row in [ADR 0005](../docs/adr/0005-tailnet-tags-name-trust-zones.md) and an entry in `CHANGELOG.md`
 
 **Checking a change** before pushing:

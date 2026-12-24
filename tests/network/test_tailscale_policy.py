@@ -82,36 +82,38 @@ def load_policy():
     return json.loads(text)
 
 
-CLOUD = "tag:cloud-claude"
+# These reach skift and nothing else, and nothing connects in to them.
+SKIFT_ONLY = ["tag:cloud-claude", "tag:mill"]
 PEOPLE = {"autogroup:member", "autogroup:admin", "autogroup:owner", tp.OWNER_PLACEHOLDER}
 
 
-def can_include_cloud(src):
-    """Fail closed: only people and other tags are known not to cover cloud nodes."""
+def can_include(src, tag):
+    """Fail closed: only people and other tags are known not to cover the tag's nodes."""
     if src in PEOPLE:
         return False
-    return not (src.startswith("tag:") and src != CLOUD)
+    return not (src.startswith("tag:") and src != tag)
 
 
-def test_cloud_sessions_reach_skift_and_nothing_else():
+@pytest.mark.parametrize("tag", SKIFT_ONLY)
+def test_skift_only_tags_reach_skift_and_nothing_else(tag):
     # The policy's own tests can only sample ports. This reads every rule.
     policy = load_policy()
     assert "acls" not in policy
-    grants = [g for g in policy["grants"] if any(map(can_include_cloud, g["src"]))]
-    assert grants == [{"src": [CLOUD], "dst": ["tag:skift"], "ip": ["tcp:80"]}]
-    assert not [r for r in policy["ssh"] if any(map(can_include_cloud, r["src"]))]
+    grants = [g for g in policy["grants"] if any(can_include(s, tag) for s in g["src"])]
+    assert grants == [{"src": [tag], "dst": ["tag:skift"], "ip": ["tcp:80"]}]
+    assert not [r for r in policy["ssh"] if any(can_include(s, tag) for s in r["src"])]
     # Nor may the tag own tags, serve publicly, or auto-approve anything.
-    assert not [t for t, owners in policy["tagOwners"].items() if CLOUD in owners]
+    assert not [t for t, owners in policy["tagOwners"].items() if tag in owners]
     for attr in policy["nodeAttrs"]:
-        assert not any(map(can_include_cloud, attr["target"]))
-    assert CLOUD not in json.dumps(policy.get("autoApprovers", {}))
+        assert not any(can_include(t, tag) for t in attr["target"])
+    assert tag not in json.dumps(policy.get("autoApprovers", {}))
 
 
-def test_people_reach_every_zone_and_service_but_cloud_sessions():
+def test_people_reach_every_zone_and_service_but_skift_only_tags():
     # The member grant lists destinations, so a new tag or service must be added.
     policy = load_policy()
     [people] = [g for g in policy["grants"] if g["src"] == ["autogroup:member"]]
-    wanted = set(policy["tagOwners"]) - {CLOUD}
+    wanted = set(policy["tagOwners"]) - set(SKIFT_ONLY)
     wanted |= set(re.findall(r"svc:[a-z0-9-]+", json.dumps(policy)))
     served = set()
     for script in REPO_NETWORK.parent.glob("homelab/services/*/deploy.sh"):
@@ -121,7 +123,7 @@ def test_people_reach_every_zone_and_service_but_cloud_sessions():
     wanted |= {"autogroup:member", "autogroup:internet"}
     assert wanted - set(people["dst"]) == set()
     for grant in policy["grants"]:
-        assert not {"*", "autogroup:tagged", CLOUD} & set(grant["dst"]), grant
+        assert not {"*", "autogroup:tagged", *SKIFT_ONLY} & set(grant["dst"]), grant
 
 
 def test_every_tag_is_tested_against_every_zone_and_service():
