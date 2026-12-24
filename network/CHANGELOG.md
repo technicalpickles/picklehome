@@ -37,6 +37,18 @@ Most recent first. Use `just unifi-wifi config` and `just bgw wifi` to inspect c
 
 ---
 
+## 2026-12-24
+
+### Tailnet policy: tag for the mill-runner VM
+
+**What:** `tag:mill` reaches `tag:skift` on port 80 and nothing else. Like `tag:cloud-claude`, it's left out of the member list, so nothing reaches it.
+
+**Why:** mill takes its work from skift, and the model it runs can use anything the VM's node can reach.
+
+**Verify:** once the VM has joined, `tailscale status` there shows skift and no other machine.
+
+---
+
 ## 2026-12-22
 
 ### Tailnet policy: tag for Claude Code cloud sessions, explicit member list

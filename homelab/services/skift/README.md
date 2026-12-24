@@ -2,7 +2,7 @@
 
 [skift](https://skift.stead.ing) (`steading-ai/skift`, v0.6.0) is a Go service over PostgreSQL that holds Josh's personal backlog (replacing taskwarrior). Callers are the Mac's `skift` CLI and the brined-almanac compose stack that runs on the Mac. Deploy docs: <https://skift.stead.ing/docs/deploying/>.
 
-Status: drafted on branch `skift-service`, not deployed. Nothing below has run on picklelab.
+Status: running on picklelab.
 
 ## Why not Tailscale Services
 
