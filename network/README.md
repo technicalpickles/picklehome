@@ -43,6 +43,20 @@ uv run --with playwright network/profile.py <url> --slow-ms 1000 --timeout 15
 
 It is default-deny. A tag names a trust zone ([ADR 0005](../docs/adr/0005-tailnet-tags-name-trust-zones.md)), tagged nodes reach only what a grant lists, and people (`autogroup:member`) reach every destination in their grant's list.
 
+### Zones
+
+The tags in use today. [ADR 0005](../docs/adr/0005-tailnet-tags-name-trust-zones.md) records why tags name trust zones, and its table is the set as decided then. Keep this one current.
+
+| Zone | Tag | Nodes | May host | Outbound over the tailnet |
+|---|---|---|---|---|
+| Internal | `tag:homelab` | picklelab | Every `svc:*`, auto-approved | Its health checks only |
+| Public-facing | `tag:ci`, `tag:webhost` | woodpecker sidecar, impressed-hosting | Their own public endpoint | None for the identity. Woodpecker's containers leave as picklelab, so they get `tag:homelab`'s grants. |
+| Runs unvetted code | `tag:ci-agent`, `tag:devhost` | remote CI agents, dev VMs | `tag:devhost`: its `-dev` copies of the services. `tag:ci-agent`: nothing. | `tag:ci-agent` to the CI server's gRPC port. `tag:devhost` none. |
+| Remote foothold | `tag:jumpbox` | seapickle | Nothing | None |
+| Ephemeral cloud | `tag:cloud-claude` | Claude Code cloud sessions | Nothing, and people can't connect in | `tag:skift` on port 80 |
+| App pair | `tag:thicket-bridge`, `tag:thicket-second-brain` | the two thicket nodes | Their own endpoint | Bridge to second-brain on 443 |
+| Contained agent | `tag:mill` | the `mill-runner` VM on the Mac | Nothing, and people can't connect in | `tag:skift` on port 80 |
+
 **Adding a service** (`svc:<name>`), before its first deploy:
 
 1. In the policy, add it to the member grant (or your own devices can't reach it) and to the `deny` list of every tag's `tests` block that shouldn't reach it.
@@ -56,7 +70,7 @@ It is default-deny. A tag names a trust zone ([ADR 0005](../docs/adr/0005-tailne
 - the grant, and in the tag's own test block move the destination from `deny` to `accept`
 - the two comments in the policy that say "skift only"
 - the exact grant list in `tests/network/test_tailscale_policy.py` (`test_skift_only_tags_reach_skift_and_nothing_else`)
-- the row in [ADR 0005](../docs/adr/0005-tailnet-tags-name-trust-zones.md) and an entry in `CHANGELOG.md`
+- its row under [Zones](#zones) and an entry in `CHANGELOG.md`
 
 **Checking a change** before pushing:
 

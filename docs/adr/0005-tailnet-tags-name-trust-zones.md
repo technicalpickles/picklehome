@@ -30,7 +30,6 @@ A tag names a trust zone. Trust decides what a node may host and who may rely on
 | Runs unvetted code | `tag:ci-agent`, `tag:devhost` | remote CI agents, dev VMs | `tag:devhost`: its `-dev` copies of the services. `tag:ci-agent`: nothing. | `tag:ci-agent` to the CI server's gRPC port. `tag:devhost` none. |
 | Remote foothold | `tag:jumpbox` | seapickle | Nothing | None |
 | Ephemeral cloud (added 2026-12-22) | `tag:cloud-claude` | Claude Code cloud sessions | Nothing, and people can't connect in | `tag:skift` on port 80 |
-| Contained agent (added 2026-12-24) | `tag:mill` | the `mill-runner` VM on the Mac | Nothing, and people can't connect in | `tag:skift` on port 80 |
 | App pair | `tag:thicket-bridge`, `tag:thicket-second-brain` | the two thicket nodes | Their own endpoint | Bridge to second-brain on 443 |
 
 Rules that follow:
@@ -43,7 +42,7 @@ Rules that follow:
 
 ## Consequences
 
-- People still reach everything through the `autogroup:member` grant (since 2026-12-22 it lists each destination, to leave out `tag:cloud-claude`, and since 2026-12-24 `tag:mill`). The owner's devices become the one broad credential on the tailnet, and an untagged machine signed in as the owner counts as one of them.
+- People still reach everything through the `autogroup:member` grant (since 2026-12-22 it lists each destination, to leave out `tag:cloud-claude`). The owner's devices become the one broad credential on the tailnet, and an untagged machine signed in as the owner counts as one of them.
 - A tagged node that runs Tailscale SSH is reachable only through an SSH rule that names its tag. That rule has to be live before the node is tagged. seapickle is the only such node, and its retag cannot be undone remotely.
 - Renaming means retagging picklelab and the services tagged `tag:server`. Add `tag:homelab` before removing `tag:server`: a service host that is briefly untagged fails with `service hosts must be tagged nodes`, which is what broke every service on 2026-09-17.
 - The health-check grants let anything on picklelab open port 443 on four services. Taskwarrior `0b32e876-290b-4707-bbb7-2115b4607b00` wants CI unable to open a service socket. Tailnet policy alone cannot deliver that for CI steps that run on picklelab, because a grant cannot tell one process on a host from another. Closing it needs a host-level rule that stops container and `ci`-user traffic from leaving through the tailnet interface, or health checks that use loopback ports. Not decided here.
