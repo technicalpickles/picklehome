@@ -138,6 +138,8 @@ The tailnet policy is already done. `tag:skift` and a grant from `tag:homelab` (
 5. Verify. `skift project list` prints an empty list. `unauthenticated` means the Mac's node is not bound: re-run step 3 with its id.
 6. Report back to Josh with the deploy commit, the health check, and the `skift project list` result.
 
+Don't run `skift admin ... --help` inside the container: help prints each flag's default, and `--database-url` defaults to `$DATABASE_URL`, password included. Use the binary on the Mac for help text.
+
 `skift serve` applies migrations on start, so `skift admin migrate` is not part of setup. To run it explicitly:
 
 ```bash
