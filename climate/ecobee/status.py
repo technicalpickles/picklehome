@@ -14,15 +14,21 @@ def get_equipment_description(equipment_status: str) -> str:
 
 
 def get_active_hold(events: list) -> dict | None:
-    """Return the first running hold event as a simplified dict, or None."""
+    """Return the first running hold or vacation event as a simplified dict, or None.
+
+    A vacation overrides the schedule just like a hold does. Callers rely on
+    None meaning "the schedule is in charge": comfort-switch resumes the
+    program on None, which must not happen under a vacation.
+    """
     for event in events:
-        if event.get("type") == "hold" and event.get("running"):
+        if event.get("type") in ("hold", "vacation") and event.get("running"):
             end = (
                 "indefinite"
                 if event.get("isIndefinite")
                 else f"{event['endDate']} {event['endTime']}"
             )
             return {
+                "type": event["type"],
                 "end": end,
                 "cool_temp": decode_temp(event["coolHoldTemp"]),
                 "heat_temp": decode_temp(event["heatHoldTemp"]),
@@ -132,10 +138,12 @@ def format_status(statuses: list[dict]) -> str:
         hold_str = ""
         if s["hold"]:
             end = s["hold"]["end"]
-            hold_str = f"  hold until {end}"
+            hold_str = f"  {s['hold'].get('type', 'hold')} until {end}"
 
         climate = s["climate_ref"] or ""
         if s["hold"]:
+            if s["hold"].get("type") == "vacation":
+                climate = "vacation"
             cool_sp = s["hold"]["cool_temp"]
             heat_sp = s["hold"]["heat_temp"]
         else:
