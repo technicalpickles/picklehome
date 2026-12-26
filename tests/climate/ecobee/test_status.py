@@ -74,6 +74,40 @@ def test_get_active_hold_indefinite():
     assert hold["end"] == "indefinite"
 
 
+def test_running_vacation_overrides_schedule_in_status():
+    # Showing the scheduled 72/77 while a vacation holds 60 reads as a dead furnace.
+    status = extract_thermostat_status(
+        {
+            "name": "Downstairs",
+            "runtime": {"actualTemperature": 600, "actualHumidity": 40},
+            "settings": {"hvacMode": "auto"},
+            "program": {
+                "currentClimateRef": "smart2",
+                "climates": [{"climateRef": "smart2", "coolTemp": 770, "heatTemp": 720}],
+            },
+            "events": [
+                {
+                    "type": "vacation",
+                    "running": True,
+                    "endDate": "2020-02-02",
+                    "endTime": "12:00:00",
+                    "coolHoldTemp": 860,
+                    "heatHoldTemp": 600,
+                },
+                {"type": "template", "running": False},
+            ],
+        }
+    )
+    line = format_status([status])
+    assert "vacation 60/86°F" in line
+    assert "vacation until 2020-02-02 12:00:00" in line
+    assert "72/77" not in line
+
+
+def test_scheduled_vacation_not_yet_running_is_ignored():
+    assert get_active_hold([{"type": "vacation", "running": False}]) is None
+
+
 def test_extract_thermostat_status():
     thermostat = {
         "name": "Downstairs",
