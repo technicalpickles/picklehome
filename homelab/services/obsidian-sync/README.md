@@ -13,8 +13,7 @@ long-lived container continuously syncing against Obsidian's cloud.
   - config: Obsidian config + sync credentials (per-vault, so logins don't collide)
   - `/vault`: the synced vault files
 - **User model:** all vault containers run as uid 1000 (`user: "1000:1000"`), with config
-  at `/home/node/.config`. This lets the second-brain-agent container (also uid 1000) write
-  to the pickled-knowledge vault.
+  at `/home/node/.config`.
 - **On-host data:** `compose.picklelab.yaml` maps those volumes to
   `/srv/data/obsidian-sync/config/<vault>` and `/srv/data/obsidian-sync/vaults/<vault>`.
 - **Service unit:** `obsidian-sync.service` is a `RemainAfterExit` oneshot that does
@@ -27,7 +26,7 @@ long-lived container continuously syncing against Obsidian's cloud.
 ## First-time setup (from Mac)
 
 ```bash
-just deploy-obsidian-sync   # create data dirs, build image, install + start the service unit
+just deploy-obsidian-sync   # create data dirs, pull the published image, install + start the service unit
 ```
 
 Then do the one-time interactive auth per vault (persisted in that vault's config volume):
@@ -51,7 +50,7 @@ just obsidian-sync-status                       # systemd unit status
 just obsidian-sync-logs                          # last 50 lines (both containers)
 just obsidian-sync-logs-follow                   # tail -f
 just obsidian-sync-exec rpg sync-status          # sync state for one vault
-just deploy-obsidian-sync                        # redeploy (git pull + rebuild + restart)
+just deploy-obsidian-sync                        # redeploy (git pull + pull image + restart)
 ```
 
 ## Adding a vault

@@ -1,7 +1,5 @@
 # Open WebUI on picklelab Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Deploy [Open WebUI](https://openwebui.com/) as a homelab service on picklelab, reachable at `https://openwebui.<tailnet>.ts.net` via Tailscale Services, with login auth (single admin from 1Password) and Ollama Cloud as the only model provider.
 
 **Architecture:** Standard picklehome homelab-service shape (modeled on `taskchampion-sync` and `openclaw`): pinned upstream Docker image wrapped in a one-line custom Dockerfile (non-root fix, see Global Constraints), container bound to `127.0.0.1:8090`, host `tailscaled` terminates HTTPS via `tailscale serve --service=svc:openwebui`, systemd oneshot unit builds and owns the compose lifecycle, data in `/srv/data/open-webui` (auto-picked-up by the nightly restic backup), secrets flow 1Password → `.env.template` → `just dotenv` → `scripts/service-env` filtered `.env` scp'd to the host.

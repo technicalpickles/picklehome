@@ -39,7 +39,8 @@ other by hostname (e.g. `picklelab`) or Tailscale IP (`100.x.y.z`).
 | iphone182 | 100.125.174.38 | iOS | Josh's iPhone |
 
 To expose a service on one device to another, bind to `0.0.0.0` (not `127.0.0.1`)
-and access via Tailscale hostname or IP. No port forwarding or firewall changes needed.
+and access via Tailscale hostname or IP. No port forwarding or firewall changes needed
+from a personal device; tagged nodes need a grant (README.md, "Tailnet policy").
 
 ```bash
 just tailscale           # show all tailnet devices + status
@@ -71,11 +72,11 @@ Cabinet and desk power gear. Research and sizing: `docs/research/ups-replacement
 
 | Device | Model | Role | Notes |
 |---|---|---|---|
-| Cabinet UPS | APC BE650G1 (650VA/390W, bought 2016-12) | Battery backup for the cabinet | Battery dead, EOL. Stepped-wave output. 4 of 8 outlets on battery. Being replaced by a CyberPower CP1500PFCRM2U |
-| Desk UPS | APC BR1000G (1000VA/600W, bought 2017-04) | Battery backup for workstation, monitor, dock | Throws F02 on power loss, so it drops the load. Stepped-wave output. Being replaced by a CyberPower CP1500PFCLCD |
+| Cabinet UPS | CyberPower CP1500PFCRM2U (1500VA/1000W, 2U rack, installed 2026-12-13) | Battery backup for the cabinet | Sine wave, all 8 outlets on battery. USB to picklelab; NUT setup is `homelab/scripts/setup-nut.sh` |
+| Desk UPS | CyberPower CP1500PFCLCD (1500VA/1000W, installed 2026-11-17) | Battery backup for workstation, monitor, dock | Sine wave, 6 of 12 outlets on battery |
 | Cabinet power strip | Monoprice 12-outlet 1U rackmount "PDU" | Wall-powered outlets for the cabinet | **Surge-protected** (1050 joules) despite the PDU name, so it must not be plugged into a UPS |
 
-Devices in the cabinet that need their own outlet (PoE-fed ones like the US 8 and the APs don't): US 8 PoE 150W, US 24, USG 3P, BGW320, picklelab NUC, and the Synology once it's powered on. Measured PoE draw from the US 8 PoE 150W was 31.2 W on 2026-10-04.
+picklelab (the NUC) sits in the cabinet rack. Devices in the cabinet that need their own outlet (PoE-fed ones like the US 8 and the APs don't): US 8 PoE 150W, US 24, USG 3P, BGW320, picklelab NUC, and the Synology once it's powered on. Measured PoE draw from the US 8 PoE 150W was 31.2 W on 2026-10-04.
 
 ### Access Points
 
@@ -488,8 +489,8 @@ Permanent outcome: USG DNS switched from `1.1.1.1` to `8.8.8.8` (also a Cloudfla
 
 ## Diagnostic Tools
 
-> **Note:** The authoritative CLI reference is in `network/CLAUDE.md`. This section is a
-> quick-reference subset. When in doubt, check `just --list` or `just unifi --help`.
+> **Note:** The authoritative CLI reference is each script's `--help` (`just unifi --help`,
+> `just bgw --help`). This section is a quick-reference subset. `just --list` lists the recipes.
 
 ```bash
 # Live topology: device tree with uplink ports and radio state

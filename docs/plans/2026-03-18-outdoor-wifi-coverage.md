@@ -1,7 +1,5 @@
 # Outdoor WiFi Coverage Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Establish reliable WiFi coverage in the backyard past the cinderblock wall, without
 interfering with indoor APs or causing sticky-client problems indoors.
 

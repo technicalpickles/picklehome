@@ -21,7 +21,6 @@ BACKUP_USER="backup"
 
 # Whole-tree grants: everything under these paths should be backup-readable.
 TREES=(
-    /srv/data/second-brain-agent
     /srv/data/nikke
     /srv/data/taskchampion-sync
     /srv/data/climate-auto-switch
@@ -57,6 +56,7 @@ PATHS=(
     /srv/data/openclaw/gog-config
     /srv/data/obsidian-sync/config
     /srv/data/woodpecker/ts-state
+    /srv/data/skift/snapshots
 )
 
 for path in "${TREES[@]}" "${PATHS[@]}"; do

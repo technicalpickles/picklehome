@@ -1,0 +1,46 @@
+name: Tailnet policy
+
+# GitOps for the tailnet policy (gitops-cutover in
+# docs/plans/2026-11-11-tailnet-policy-review.md). Pull requests run the
+# policy's tests; a push to main applies it. Both jobs stay off until the repo
+# variable TAILNET_GITOPS is "true", which is the last step of the cutover.
+#
+# Auth is a Tailscale federated identity (GitHub OIDC), so no Tailscale secret
+# is stored here. The client IDs are not secret. The owner's login is a secret
+# only to keep it out of logs: the committed file says OWNER_LOGIN instead.
+
+on:
+  pull_request:
+    paths: [network/tailscale-policy.hujson]
+  push:
+    branches: [main]
+    paths: [network/tailscale-policy.hujson]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: tailnet-policy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  policy:
+    if: vars.TAILNET_GITOPS == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Render with the owner's login
+        env:
+          OWNER: ${{ secrets.TAILNET_OWNER_LOGIN }}
+        run: |
+          uv run --with requests --with python-dotenv network/tailscale_policy.py \
+            render network/tailscale-policy.hujson --owner "$OWNER" > "$RUNNER_TEMP/policy.hujson"
+      - uses: tailscale/gitops-acl-action@5a4a17f5708e9bf96f4ee915a95e9f83c2eebe1a # v1.5.2
+        with:
+          tailnet: "-"
+          oauth-client-id: ${{ github.event_name == 'push' && vars.TS_GITOPS_APPLY_CLIENT_ID || vars.TS_GITOPS_TEST_CLIENT_ID }}
+          audience: ${{ github.event_name == 'push' && vars.TS_GITOPS_APPLY_AUDIENCE || vars.TS_GITOPS_TEST_AUDIENCE }}
+          policy-file: ${{ runner.temp }}/policy.hujson
+          action: ${{ github.event_name == 'push' && 'apply' || 'test' }}

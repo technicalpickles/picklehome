@@ -6,12 +6,19 @@ set -euo pipefail
 
 # One deploy at a time on picklelab (no-op when `just` already holds the lock).
 source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/deploy-lock.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/host-identity.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/checkout-ref.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/wait-for-health.sh"
 
 REPO_DIR=/opt/homelab
 SERVICE_DIR="$REPO_DIR/homelab/services/openclaw"
+# Dev hosts swap a few secrets via an overlay (see scripts/service-env); on
+# picklelab HOMELAB_ENV_OVERLAY is empty and this stays an empty array.
+OVERLAY_ARGS=()
+if [ -n "${HOMELAB_ENV_OVERLAY?}" ]; then
+    OVERLAY_ARGS=(--overlay "$REPO_DIR/homelab/hosts/overlays/${HOMELAB_ENV_OVERLAY}.env.template")
+fi
 DATA_DIR=/srv/data/openclaw
-WORKSPACE_REPO_URL="git@github.com:technicalpickles/openclaw-workspace.git"
 # Image default (node user) — see homelab/services/README.md "Container user model".
 CONTAINER_UID=1000
 CONTAINER_GID=1000
@@ -20,6 +27,9 @@ COMPOSE="docker compose -f compose.yaml -f compose.picklelab.yaml"
 
 cd "$REPO_DIR"
 echo "==> Deploying commit $(git rev-parse --short HEAD)"
+
+echo "==> Checking Brent is quiet"
+"$REPO_DIR/homelab/scripts/openclaw-quiet.sh" || exit $?
 
 echo "==> Writing filtered op-run templates (dual vault)"
 # openclaw draws secrets from both 1Password vaults (see .env.template): most
@@ -30,16 +40,16 @@ echo "==> Writing filtered op-run templates (dual vault)"
 # mechanism openclaw.service's ExecStart/ExecStop use for the long-running
 # gateway container.
 # [A-Z0-9_]*, not [A-Z_]*: a var-name class without digits silently drops any
-# var whose name contains one (e.g. OPENCLAW_WORKSPACE_DEPLOY_KEY_B64,
-# OPENCLAW_PICKLECLAW_DEPLOY_KEY_B64 -- the "B64" suffix) from BOTH filtered
+# var whose name contains one (e.g. OPENCLAW_PICKLECLAW_DEPLOY_KEY_B64 -- the
+# "B64" suffix) from BOTH filtered
 # templates, since the anchored `^...=` match fails outright rather than
 # matching a shorter prefix. Caught locally by diffing `service-env`'s full
 # (unfiltered) line count against picklehome+pickleclaw's combined count for
 # both services (13 vs 7+4=11 for openclaw before this fix).
-"$REPO_DIR/scripts/service-env" "$SERVICE_DIR/.env.vars" --template "$REPO_DIR/.env.template" \
+"$REPO_DIR/scripts/service-env" "$SERVICE_DIR/.env.vars" --template "$REPO_DIR/.env.template" ${OVERLAY_ARGS[@]+"${OVERLAY_ARGS[@]}"} \
     | grep '^[A-Z0-9_]*=op://picklehome/' > "$SERVICE_DIR/.env.op.picklehome.template"
-"$REPO_DIR/scripts/service-env" "$SERVICE_DIR/.env.vars" --template "$REPO_DIR/.env.template" \
-    | grep '^[A-Z0-9_]*=op://Brent Pickleclaw/' > "$SERVICE_DIR/.env.op.pickleclaw.template"
+"$REPO_DIR/scripts/service-env" "$SERVICE_DIR/.env.vars" --template "$REPO_DIR/.env.template" ${OVERLAY_ARGS[@]+"${OVERLAY_ARGS[@]}"} \
+    | grep -F "=op://${HOMELAB_SECONDARY_VAULT?}/" | grep '^[A-Z0-9_]*=' > "$SERVICE_DIR/.env.op.pickleclaw.template"
 
 # $RUN_CLI actually executes openclaw logic in a throwaway container (onboard /
 # config set / doctor / config patch, below) -- those need the SAME real
@@ -113,8 +123,9 @@ STUB
 chmod +x "$DATA_DIR/bin/goplaces"
 
 echo "==> Writing gog-mcp's account_clients mapping (idempotent)"
-# Maps joshua.nichols@gmail.com's OAuth tokens to the "picklelab" gogcli client
-# (matching credentials-picklelab.json in the bind-mounted gog-keyring), so
+# Maps joshua.nichols@gmail.com's OAuth tokens to this host's gogcli client
+# (on picklelab: "picklelab", matching credentials-picklelab.json in the
+# bind-mounted gog-keyring), so
 # `gog --account joshua.nichols@gmail.com` resolves without an explicit --client
 # flag. `gog auth list` doesn't need this file (it derives client names straight
 # from credentials-*.json filenames), but any bare --account call does.
@@ -127,19 +138,11 @@ echo "==> Writing gog-mcp's account_clients mapping (idempotent)"
 # Re-written on every deploy so it self-heals from drift, same as the goplaces
 # stub above; also bind-mounted into the container (compose.yaml) as a second
 # line of defense.
-cat > "$DATA_DIR/gog-config/config.json" << 'EOF'
-{"account_clients": {"joshua.nichols@gmail.com": "picklelab"}, "no_send_accounts": {"joshua.nichols@gmail.com": true}}
+cat > "$DATA_DIR/gog-config/config.json" << EOF
+{"account_clients": {"joshua.nichols@gmail.com": "${HOMELAB_HOST_NAME?}"}, "no_send_accounts": {"joshua.nichols@gmail.com": true}}
 EOF
 echo "    Wrote $DATA_DIR/gog-config/config.json"
 
-echo "==> Installing the workspace-repo deploy key (if provided)"
-# The workspace (github.com/technicalpickles/openclaw-workspace) is cloned host-side,
-# once, using a scoped write deploy key. It resolves base64-encoded via
-# resolve_picklehome_var (single line, so op run's dotenv-style template keeps it
-# whole) and must land 0600: ssh refuses a private key with looser permissions.
-# Same pattern as brineworks-agent's WORKSPACE_DEPLOY_KEY_B64, different var name
-# (each service's deploy key is scoped to a different repo, so they can't share
-# one op-run var name).
 # Resolve OPENCLAW_WORKSPACE_GITHUB_TOKEN HERE, not further down. It used to
 # come from `source`-ing a real, scp'd .env file at this exact point -- not at
 # the compose step, ~37 lines *after* the workspace-git-auth block below tests
@@ -170,39 +173,25 @@ else
     exit 1
 fi
 
-DEPLOY_KEY_FILE="$DATA_DIR/ssh/workspace_deploy_key"
-KEY_B64=$(resolve_picklehome_var OPENCLAW_WORKSPACE_DEPLOY_KEY_B64 2>/dev/null || true)
-if [ -n "$KEY_B64" ]; then
-    ( umask 077; echo "$KEY_B64" | base64 -d > "$DEPLOY_KEY_FILE" )
-    echo "    Wrote $DEPLOY_KEY_FILE (0600, uid $CONTAINER_UID)"
+echo "==> Checking the workspace repo is present"
+# deploy.sh no longer clones the workspace: the one-time clone used an SSH deploy
+# key that was retired 2026-11-18 (ongoing sync is the in-container cron job over
+# HTTPS with OPENCLAW_WORKSPACE_GITHUB_TOKEN). Rebuilding from scratch means
+# cloning it by hand, see the README's "Workspace clone".
+if [ -d "$DATA_DIR/workspace/.git" ]; then
+    echo "    Workspace present (ongoing sync: workspace-git-sync cron job below)"
 else
-    echo "    WARNING: OPENCLAW_WORKSPACE_DEPLOY_KEY_B64 didn't resolve via op run."
-    echo "    Can't clone openclaw-workspace, so the agent starts with an empty"
-    echo "    workspace instead of its migrated memory/identity. Confirm the"
-    echo "    1Password item/field referenced by OPENCLAW_WORKSPACE_DEPLOY_KEY_B64"
-    echo "    in .env.template exists and the host's op-token-picklehome token can"
-    echo "    read it, then redeploy."
-fi
-
-echo "==> Cloning the workspace repo (if not already present)"
-if [ -f "$DEPLOY_KEY_FILE" ] && [ ! -d "$DATA_DIR/workspace/.git" ]; then
-    # Migration from pickleclaw: this is meant to continue the existing workspace
-    # repo's history, not auto-init a fresh one — see docs/plans/2026-06-30-openclaw-deploy.md
-    # "Migration from pickleclaw" > "What carries over".
-    GIT_SSH_COMMAND="ssh -i $DEPLOY_KEY_FILE -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
-        git clone "$WORKSPACE_REPO_URL" "$DATA_DIR/workspace"
-    echo "    Cloned $WORKSPACE_REPO_URL"
-elif [ -d "$DATA_DIR/workspace/.git" ]; then
-    echo "    Workspace already cloned, leaving it alone (ongoing sync: workspace-git-sync cron job below)"
-else
-    echo "    Skipping clone (no deploy key)"
+    echo "    WARNING: $DATA_DIR/workspace is not a git checkout, so the agent starts with an"
+    echo "    empty workspace instead of its memory/identity. Clone"
+    echo "    technicalpickles/openclaw-workspace there by hand: see the README's"
+    echo "    \"Workspace clone\"."
 fi
 
 echo "==> Installing the pickleclaw deploy key (if provided)"
 # Read-only SSH deploy key for github.com/technicalpickles/pickleclaw -- used only to
 # clone/pull gog-mcp's source (nodes/gog-mcp/), which lives in that private repo, not
 # this one (unlike goplaces-node, which is open source and checked in here directly).
-# See docs/superpowers/specs/2026-08-26-gog-mcp-picklelab-rollout-design.md in the
+# See docs/design/2026-08-26-gog-mcp-picklelab-rollout-design.md in the
 # pickleclaw repo.
 PICKLECLAW_DEPLOY_KEY_FILE="$DATA_DIR/ssh/pickleclaw_deploy_key"
 PICKLECLAW_KEY_B64=$(resolve_picklehome_var OPENCLAW_PICKLECLAW_DEPLOY_KEY_B64 2>/dev/null || true)
@@ -218,27 +207,15 @@ else
 fi
 
 echo "==> Cloning/updating pickleclaw (gog-mcp's build context)"
-# Tracks main HEAD, not pinned to a commit -- every deploy rebuilds gog-mcp from
-# whatever's on pickleclaw@main at deploy time, same as the workspace repo's ongoing
-# sync above. See the design doc's "Deploy mechanics" section for why (no separate
+# Tracks $PICKLECLAW_REF (main on picklelab), not pinned to a commit -- every deploy
+# rebuilds gog-mcp from whatever's on that ref at deploy time, same as the workspace
+# repo's ongoing sync above. See the design doc's "Deploy mechanics" section for why (no separate
 # picklelab-specific pin/bump step to maintain).
 PICKLECLAW_DIR=/opt/pickleclaw
 if [ -f "$PICKLECLAW_DEPLOY_KEY_FILE" ]; then
     PICKLECLAW_GIT_SSH="ssh -i $PICKLECLAW_DEPLOY_KEY_FILE -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
-    if [ ! -d "$PICKLECLAW_DIR/.git" ]; then
-        sudo mkdir -p "$PICKLECLAW_DIR"
-        sudo chown "$(id -u):$(id -g)" "$PICKLECLAW_DIR"
-        GIT_SSH_COMMAND="$PICKLECLAW_GIT_SSH" \
-            git clone git@github.com:technicalpickles/pickleclaw.git "$PICKLECLAW_DIR"
-        echo "    Cloned pickleclaw to $PICKLECLAW_DIR"
-    else
-        if GIT_SSH_COMMAND="$PICKLECLAW_GIT_SSH" git -C "$PICKLECLAW_DIR" pull --ff-only; then
-            echo "    Updated pickleclaw at $PICKLECLAW_DIR to $(git -C "$PICKLECLAW_DIR" rev-parse --short HEAD)"
-        else
-            echo "    WARNING: pickleclaw pull failed (non-fast-forward, network issue, or dirty tree)."
-            echo "    Continuing with the existing checkout at $(git -C "$PICKLECLAW_DIR" rev-parse --short HEAD) -- gog-mcp's build context may be stale."
-        fi
-    fi
+    GIT_SSH_COMMAND="$PICKLECLAW_GIT_SSH" \
+        checkout_ref "$PICKLECLAW_DIR" git@github.com:technicalpickles/pickleclaw.git "${PICKLECLAW_REF?}"
 else
     echo "    Skipping (no deploy key)"
 fi
@@ -290,8 +267,8 @@ ASKPASS
     # a single successful sync. Mirrors the dev VM's convention (pickleclaw agent
     # <pickleclaw@localhost>), with the host name swapped so the two writers are
     # distinguishable in the log. Found 2026-07-15.
-    git -C "$DATA_DIR/workspace" config user.name "picklelab agent"
-    git -C "$DATA_DIR/workspace" config user.email "picklelab@localhost"
+    git -C "$DATA_DIR/workspace" config user.name "${HOMELAB_HOST_NAME?} agent"
+    git -C "$DATA_DIR/workspace" config user.email "${HOMELAB_HOST_NAME?}@localhost"
     echo "    Wrote workspace-git-askpass.sh, set core.askPass + commit identity"
 elif [ -d "$DATA_DIR/workspace/.git" ]; then
     echo "    WARNING: OPENCLAW_WORKSPACE_GITHUB_TOKEN didn't resolve via op run."
@@ -308,6 +285,39 @@ cd "$SERVICE_DIR"
 # OPENCLAW_WORKSPACE_GITHUB_TOKEN is already resolved (via resolve_picklehome_var)
 # up near its first use above -- see the note there for why it has to happen
 # before the workspace-git-auth block, not here.
+
+# goplaces-node's image: prod runs what CI published for this commit, a dev host
+# (unmerged branches, nothing published) builds it locally under a dev-<sha> tag.
+# .env.image is what openclaw.service and run-doctor-cli.sh load for compose's
+# ${IMAGE_SHA:?required}.
+if [ "$HOMELAB_HOST_KIND" = dev ]; then
+    IMAGE_SHA="dev-$(git rev-parse --short HEAD)"
+else
+    echo "==> Waiting for the published goplaces-node image"
+    # CI pushes the image tagged with the commit SHA after the tests pass, so a deploy
+    # can start before it exists. The package is public, so the deploy user can poll.
+    IMAGE_SHA=$(git rev-parse HEAD)
+    GOPLACES_REF="ghcr.io/technicalpickles/picklehome-openclaw-goplaces-node:$IMAGE_SHA"
+    for i in $(seq 1 40); do
+        if docker manifest inspect "$GOPLACES_REF" >/dev/null 2>&1; then
+            echo "    goplaces-node has ${IMAGE_SHA:0:7}"
+            break
+        fi
+        if [ "$i" -eq 40 ]; then
+            echo "ERROR: $GOPLACES_REF not found after 40 attempts (~10 min). CI may still be building, or failed: check the publish-images run for ${IMAGE_SHA:0:7}." >&2
+            exit 1
+        fi
+        echo "    Waiting for goplaces-node:${IMAGE_SHA:0:7} (attempt $i/40)..."
+        sleep 15
+    done
+fi
+# OPENCLAW_IMAGE and SEARCH_SHIM_IMAGE are repeated here because compose-pull@ below runs
+# as root with only this file loaded, and compose needs both to resolve the image refs.
+{
+    echo "IMAGE_SHA=$IMAGE_SHA"
+    echo "OPENCLAW_IMAGE=$OPENCLAW_IMAGE"
+    echo "SEARCH_SHIM_IMAGE=$SEARCH_SHIM_IMAGE"
+} > "$SERVICE_DIR/.env.image"
 
 echo "==> Pulling image"
 # compose.yaml's environment: entries use ${VAR:?required} for every service in
@@ -328,15 +338,20 @@ while IFS= read -r line || [[ -n "$line" ]]; do
     [[ "$line" =~ ^#|^[[:space:]]*$ ]] && continue
     env_overrides+=("${line}=build-placeholder")
 done < "$SERVICE_DIR/.env.vars"
+env_overrides+=("IMAGE_SHA=$IMAGE_SHA")
 
-env "${env_overrides[@]}" $COMPOSE pull
-
-# goplaces-node is the only service in this stack built from source rather than
-# pulled -- 'pull' above skips build-only services, and 'up -d' won't rebuild an
-# existing image on its own even if the Dockerfile changed, so it needs this
-# explicit rebuild step to pick up Dockerfile/entrypoint edits.
-echo "==> Building goplaces-node"
-env "${env_overrides[@]}" $COMPOSE build goplaces-node
+if [ "$HOMELAB_HOST_KIND" = dev ]; then
+    env "${env_overrides[@]}" $COMPOSE pull --ignore-buildable
+    echo "==> Building goplaces-node (dev host, no published image for this branch)"
+    env "${env_overrides[@]}" $COMPOSE build goplaces-node
+else
+    # search-shim's package is private, so the pull runs as root (credential helper, see
+    # setup-ghcr-pull-auth.sh). compose-pull@ pulls every image in the stack, public ones
+    # included, and runs before the restart so the old container stays up.
+    sudo ln -sf "$REPO_DIR/homelab/config/compose-pull@.service" /etc/systemd/system/
+    sudo systemctl daemon-reload
+    sudo systemctl start compose-pull@openclaw.service
+fi
 
 if [ -d "$PICKLECLAW_DIR/nodes/gog-mcp" ]; then
     echo "==> Building gog-mcp"
@@ -480,7 +495,7 @@ ALLOW_FROM_JSON=$(echo "${OPENCLAW_ALLOWED_CHAT_IDS:?required}" | tr ',' '\n' | 
 # (node-routed exec precheck resolves bare command names against an empty PATH,
 # so a node's own allowlist can never satisfy it under gateway allowlist mode --
 # would make every goplaces search prompt for approval). Flip tracked by
-# taskwarrior 189ae39b. Design: docs/superpowers/specs/2026-07-11-exec-allowlist-
+# taskwarrior 189ae39b. Design: docs/design/2026-07-11-exec-allowlist-
 # hardening-design.md (pickleclaw repo). Do not flip this line until #104798 is
 # fixed and re-verified on the dev VM -- and check the dev VM's own tools.exec
 # value is actually on allowlist/on-miss before assuming a soak is underway.
@@ -579,6 +594,20 @@ ALLOW_FROM_JSON=$(echo "${OPENCLAW_ALLOWED_CHAT_IDS:?required}" | tr ',' '\n' | 
 # Hot-reloadable, confirmed against vendor/openclaw's
 # src/gateway/config-reload.test.ts (restartGateway: false, restartHeartbeat:
 # false) -- no restart needed, unlike thinkingDefault above.
+# agents.defaults.compaction.midTurnPrecheck.enabled: OpenClaw's default is false. After
+# tool results are appended and before the next model call, it estimates the prompt
+# against the window and, when it won't fit, stops the call so the run truncates tool
+# results or compacts first. Without it, a kimi-k2.7-code tool loop on 2026-10-18 sent a
+# 272k-token prompt to a 262k window, and the overflow-recovery compaction then failed on
+# the same oversized prompt. compaction.model: summaries run on glm-5.3's 1M window even
+# when a session sits on a smaller model; it is in the models map below, so it resolves.
+# The trade: with compaction.model set, compaction makes one attempt on that model and
+# skips the fallback chain (vendor/openclaw src/agents/embedded-agent-runner/compact.ts),
+# so if glm-5.3 is down, compaction fails instead of trying glm-5.1. Sessions with
+# modelSelectionLocked ignore compaction.model and compact on their own model.
+# Both hot-reload. Verified on the dev gateway 2026-11-17; see pickleclaw
+# docs/reference/dev-vs-prod-config.md, "Compaction guards".
+#
 # tools.exec uses "mode" (not "security"/"ask") as of the 2026.8.1 upgrade
 # (2026-09-02) -- the old shape triggers "tools.exec.mode cannot be combined
 # with tools.exec.security or tools.exec.ask" once doctor has migrated the
@@ -621,7 +650,8 @@ if [ -z "$OPENCLAW_WIDGETS_HOST" ]; then
     echo "    configured. See README 'Widget sandbox host'."
 fi
 # plugins.load.paths: brineworks-approval (pickleclaw ADR 0001) gates the model's
-# email_rules_add / triage_apply with an approval prompt. The dir is scp'd by
+# write-side brineworks tools (the GATED map in the plugin's index.mjs is the list)
+# with an approval prompt. The dir is scp'd by
 # `just deploy-openclaw` and bind-mounted ro by compose.picklelab.yaml, so it exists
 # for this one-off container too. The prompt reaches Telegram through the same
 # execApprovals.enabled + commands.ownerAllowFrom pair as exec approvals (Telegram's
@@ -629,6 +659,23 @@ fi
 # entries.<id>.enabled is required, not optional: without it the plugin shows `loaded` but
 # activates by default only, the gateway never imports it at startup, and the hook never
 # runs (found on first picklelab deploy 2026-10-18; startup line lacked the plugin name).
+# heartbeat every "0m" + target "none": the documented off switch, so the gateway stops
+# depending on the monitor scratch row in the state DB happening to be an empty template
+# (a non-empty or missing row would run gpt-oss:20b every 30m and DM tool errors).
+# device-pair publicUrl: the gateway is reached through `tailscale serve`, so `/pair`
+# must advertise the tailnet URL. allowLegacyAuth false: nothing is paired through it.
+# searxng search plugin (pickleclaw ADR 0006). The install has to land before the restart
+# below: a search plugin installed after the gateway started is invisible until the next
+# restart (pickleclaw docs/gotchas/web-search-disabled-after-installing-a-search-plugin-until-gateway-restart.md).
+# Pinned to the gateway's own version, which is what the dev VM runs. The list check keeps
+# a redeploy from reinstalling it. tools.web.search.provider itself comes from
+# openclaw.tools.json5 (pickleclaw), so flipping it there is the cutover.
+if $RUN_CLI plugins list 2>/dev/null | grep -q '@openclaw/searxng-plugin'; then
+    echo "==> searxng plugin already installed"
+else
+    echo "==> Installing the searxng plugin"
+    $RUN_CLI plugins install "@openclaw/searxng-plugin@${OPENCLAW_IMAGE##*:}"
+fi
 $RUN_CLI config set --batch-json '[
     {"path":"secrets.providers.team-store","value":{"source":"store"}},
     {"path":"gateway.bind","value":"lan"},
@@ -641,6 +688,9 @@ $RUN_CLI config set --batch-json '[
     {"path":"channels.telegram.execApprovals.enabled","value":true},
     {"path":"plugins.load.paths","value":["/opt/openclaw-plugins/brineworks-approval"]},
     {"path":"plugins.entries.brineworks-approval.enabled","value":true},
+    {"path":"plugins.entries.searxng.config.webSearch.baseUrl","value":"http://search-shim:8080"},
+    {"path":"plugins.entries.device-pair.config.publicUrl","value":"wss://'"${OPENCLAW_HOST:?required}"'"},
+    {"path":"browser.extensionRelay.allowLegacyAuth","value":false},
     {"path":"commands.ownerAllowFrom","value":'"$ALLOW_FROM_JSON"'},
     {"path":"skills.entries.goplaces.enabled","value":true},
     {"path":"skills.entries.email-triage-widget.enabled","value":false},
@@ -648,6 +698,8 @@ $RUN_CLI config set --batch-json '[
     {"path":"skills.workshop.autonomous.mode","value":"off"},
     {"path":"agents.defaults.model.primary","value":"ollama-cloud/glm-5.3"},
     {"path":"agents.defaults.model.fallbacks","value":["ollama-cloud/glm-5.1"]},
+    {"path":"agents.defaults.heartbeat.every","value":"0m"},
+    {"path":"agents.defaults.heartbeat.target","value":"none"},
     {"path":"agents.defaults.heartbeat.model","value":"ollama-cloud/gpt-oss:20b"},
     {"path":"agents.defaults.heartbeat.isolatedSession","value":true},
     {"path":"agents.defaults.heartbeat.lightContext","value":true},
@@ -655,6 +707,8 @@ $RUN_CLI config set --batch-json '[
     {"path":"agents.defaults.bootstrapMaxChars","value":25000},
     {"path":"agents.defaults.userTimezone","value":"America/New_York"},
     {"path":"agents.defaults.modelPolicy.allow","value":["ollama-cloud/*"]},
+    {"path":"agents.defaults.compaction.midTurnPrecheck.enabled","value":true},
+    {"path":"agents.defaults.compaction.model","value":"ollama-cloud/glm-5.3"},
     {"path":"memory.search","value":{
         "provider":"openai-compatible",
         "model":"qwen/qwen3-embedding-8b",
@@ -677,11 +731,13 @@ $RUN_CLI config set --replace --batch-json '[
     }}
 ]'
 
-echo "==> Doctor (catches config-schema migrations after an image bump)"
-$RUN_CLI doctor || echo "    WARNING: doctor reported an issue — check output above"
+# No separate `doctor` run here: the image entrypoint runs
+# `doctor --fix --non-interactive` on every container start (after the restart below),
+# a superset of a plain doctor, which only added ~60s here. Its output is in
+# `docker logs openclaw-openclaw-1`.
 
 echo "==> Configuring Tailscale serve for openclaw"
-sudo tailscale serve --service=svc:openclaw --https=443 http://127.0.0.1:18789
+sudo tailscale serve --service=svc:openclaw${HOMELAB_SERVICE_SUFFIX?} --https=443 http://127.0.0.1:18789
 
 if [ -n "$OPENCLAW_WIDGETS_HOST" ]; then
     echo "==> Configuring Tailscale serve for the widget sandbox origin"
@@ -689,7 +745,7 @@ if [ -n "$OPENCLAW_WIDGETS_HOST" ]; then
     # docs/cli/mcp.md: "The sandbox origin must differ from the Control UI origin.
     # Do not host other authenticated or sensitive content on it." Each Tailscale
     # Service gets its own hostname, so both can independently serve 443.
-    sudo tailscale serve --service=svc:openclaw-widgets --https=443 http://127.0.0.1:18790
+    sudo tailscale serve --service=svc:openclaw-widgets${HOMELAB_SERVICE_SUFFIX?} --https=443 http://127.0.0.1:18790
 fi
 
 echo "==> Linking systemd unit"
@@ -711,14 +767,20 @@ systemctl status openclaw.service --no-pager || true
 
 echo ""
 echo "==> Checking local health endpoint"
-# 120s budget, polled until the gateway answers. The port accepts-then-resets for
+# 300s budget, polled until the gateway answers. The port accepts-then-resets for
 # a while after Docker reports the container Started (loading plugins, initializing
 # Telegram polling, etc.): that bit the old 5x3s loop twice on real deploys (curl
 # "Connection reset by peer"), a real deploy took ~24s on 2026-09-13, and a cold
 # start took ~47s on 2026-10-17, which blew through the old 10x3s (30s) loop and
 # aborted the deploy before the model-catalog warm and cron registration below.
+# Raised from 120s after 2026.10.6 starts kept taking about 3 min (2026-10-26
+# twice, 2026-10-27, 2026-11-12): the gateway came up fine each time, but the
+# deploy exited first and skipped the steps below.
 # The elapsed time is printed on success, so the real cold-start time is on record.
-if ! wait_for_health "the gateway" http://127.0.0.1:18789/healthz 120; then
+if ! wait_for_health "the gateway" http://127.0.0.1:18789/healthz 300; then
+    echo "    The gateway may still come up: look for '[gateway] ready' in"
+    echo "    'docker logs openclaw-openclaw-1'. Skipped: model catalog warm-up,"
+    echo "    workspace-git-sync cron check, Tailscale health check."
     echo "    Logs: $COMPOSE logs"
     exit 1
 fi
@@ -756,7 +818,7 @@ else
 fi
 
 TAILNET=$(tailscale status --json | jq -r '.CurrentTailnet.MagicDNSSuffix')
-OPENCLAW_URL="https://openclaw.${TAILNET}"
+OPENCLAW_URL="https://openclaw${HOMELAB_SERVICE_SUFFIX?}.${TAILNET}"
 
 echo ""
 echo "==> Checking Tailscale endpoint"
@@ -773,9 +835,9 @@ else
     echo "    1. Open https://login.tailscale.com/admin/services"
     echo "    2. Click 'Define Service': Name 'openclaw', Ports '443'"
     echo "    3. Re-advertise (tailscaled doesn't auto-detect a newly-defined service):"
-    echo "       sudo tailscale serve --service=svc:openclaw --https=443 off"
+    echo "       sudo tailscale serve --service=svc:openclaw${HOMELAB_SERVICE_SUFFIX?} --https=443 off"
     echo "       sleep 2"
-    echo "       sudo tailscale serve --service=svc:openclaw --https=443 http://127.0.0.1:18789"
+    echo "       sudo tailscale serve --service=svc:openclaw${HOMELAB_SERVICE_SUFFIX?} --https=443 http://127.0.0.1:18789"
     echo "    4. Find 'openclaw' at https://login.tailscale.com/admin/services and approve the pending host"
     echo "    5. Verify: curl ${OPENCLAW_URL}/healthz"
 fi

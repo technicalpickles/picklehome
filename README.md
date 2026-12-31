@@ -8,7 +8,7 @@ I ran Home Assistant for quite a while, loved it, and even contributed to it. At
 
 So instead of picking up where I left off, I'm taking a different approach: writing small, concrete scripts for specific things I actually want to automate or monitor, and exploring what it feels like to build home tooling agentically, with AI doing a lot of the heavy lifting while I direct what gets built.
 
-No dashboard. Just Python scripts, a task runner, 1Password for secrets, and one NUC in the closet for the handful of things that need to stay up. If a script does something useful, it earns its place.
+No dashboard. Just Python scripts, a task runner, 1Password for secrets, and one NUC in the network rack for the handful of things that need to stay up. If a script does something useful, it earns its place.
 
 ## What's Here
 
@@ -29,7 +29,7 @@ Every integration is a module with its own README and a `just` wrapper. The tabl
 | Yale Access | [`locks/`](locks/README.md) | Smart locks + bridges | Cloud API (user/pass) | `just locks *` |
 | Nest | [`nest/`](nest/README.md) | Thermostats + cameras (SDM) | Cloud API (OAuth) | `just nest *` |
 | Sonos | [`sonos/`](sonos/README.md) | Speakers | Local UPnP (no auth) | `just sonos *` |
-| VicoHome (Harymor) | [`birdfeeder/`](birdfeeder/README.md) | Bird feeder/camera | Cloud API (user/pass, unofficial) | `just birdfeeder *` |
+| VicoHome (Harymor) | [feeder-journal](https://github.com/technicalpickles/feeder-journal) (separate repo) | Bird feeder/camera | Cloud API (user/pass, unofficial) | see that repo |
 | LG ThinQ | [`lg/`](lg/README.md) | Washer, dryer, refrigerator | Cloud API (static PAT), read-only | `just lg *` |
 | Moen Flo | [`water/`](water/README.md) | Smart water shutoff valve | Cloud API (user/pass), read-only | `just water *` |
 
@@ -112,15 +112,9 @@ just sonos list     # raw list of whatever's currently on the network
 just sonos roster   # print the online speakers as roster YAML
 ```
 
-### `birdfeeder/`: Bird feeder camera
+### Bird feeder camera
 
-The Harymor feeder reports through VicoHome's (unofficial) API. Camera state, plus a log of which birds showed up and when.
-
-```bash
-just birdfeeder status     # battery, signal, charging
-just birdfeeder events     # recent detections, with species
-just birdfeeder species    # species tally over the last N days
-```
+Moved to its own repo, [feeder-journal](https://github.com/technicalpickles/feeder-journal): the VicoHome client, the local mirror of every visit, the Skylight upload, and the field-journal web app.
 
 ### `lg/`: Laundry and fridge
 
@@ -170,7 +164,7 @@ For a guided first-time walkthrough of the climate tools, see [`docs/climate-set
 
 Everything lives in 1Password (the `picklehome` vault, mostly). There are two ways it gets to code, and they don't overlap:
 
-- **Local dev on the Mac:** `just dotenv` runs `op inject` over `.env.template` to produce a gitignored `.env`, which scripts load via `python-dotenv` (and `just` loads via `set dotenv-load`).
+- **Local dev on the Mac:** `just dotenv` runs `op inject` over the keys listed in `.env.local.vars` (a subset of `.env.template`) to produce a gitignored `.env`, which scripts load via `python-dotenv` (and `just` loads via `set dotenv-load`). Deploy-only secrets are left out on purpose.
 - **Deployed services on picklelab:** no `.env` at all. Each service's systemd unit wraps `docker compose` in `op run` against a read-only service-account token on the host, so secrets resolve at container start and never touch disk. `just dotenv` isn't part of that path.
 
 `CLAUDE.md` has the step-by-step for adding a secret and the gotchas; `homelab/services/README.md` has the deploy side.
@@ -185,7 +179,7 @@ Every integration follows the same shape: credentials in 1Password, into `.env`,
 | OAuth token (refreshable) | Ecobee | `~/.local/state/picklehome/ecobee-tokens.json` | PIN flow, auto-refresh on use |
 | OAuth token (refreshable) | Nest | `~/.local/state/picklehome/nest-tokens.json` | Loopback browser flow via Device Access "partner connections"; auto-refresh on use |
 | Username/password to session token | Yale, Aladdin, BlueAir | `~/.local/state/picklehome/<service>-tokens.json` | Token cached, re-auth on expiry |
-| Username/password (no persistence) | Hisense/ConnectLife, VicoHome, Moen Flo | none (in-memory only) | Re-auths per session; no token file |
+| Username/password (no persistence) | Hisense/ConnectLife, Moen Flo | none (in-memory only) | Re-auths per session; no token file |
 | TLS client cert | Lutron Caseta | `lighting/.certs/` (key, cert, CA) | One-time pairing, certs don't expire |
 
 Token files go in `~/.local/state/picklehome/<service>-tokens.json` with 0600 permissions. Most modules also honor a `<SERVICE>_TOKEN_PATH` env var override (used by tests).
@@ -226,7 +220,6 @@ How they're written:
 - `locks/`: Yale Access smart locks; see `locks/README.md`
 - `nest/`: Nest thermostats + cameras via Google SDM; see `nest/README.md`
 - `sonos/`: Sonos speaker health checks (local, no auth); see `sonos/README.md`
-- `birdfeeder/`: VicoHome (Harymor) bird feeder/camera state + bird detection log; see `birdfeeder/README.md`
 - `lg/`: LG ThinQ appliances (washer, dryer, refrigerator), read-only; see `lg/README.md`
 - `water/`: Moen Flo smart water shutoff (read-only); see `water/README.md`
 - `picklehome/`: Shared cross-module code. `locations.py` is the canonical location registry (main house, beach house, ...) consumed by climate, locks, and nest; locations come from 1Password items tagged `picklehome-location`
@@ -235,8 +228,8 @@ How they're written:
   - `homelab/config/`: host-side config applied by deploy scripts (the passwordless-sudo allowlist `sudoers-deploy-ops`, among others)
   - `homelab/scripts/`: host setup helpers (`setup-deploy-access.sh`)
   - `homelab/docs/`: host setup, operations runbook, agent access model
-  - `homelab/seapickle/`: beach house Raspberry Pi 3B+ (Tailscale jump box, subnet router, connectivity probes); see `homelab/seapickle/README.md`
-- `docs/`: `CONVENTIONS.md` (where information belongs), `plans/` (point-in-time design docs + implementation plans), `superpowers/plans/` (plans written by the superpowers planning skills, same rules), `research/` (deep-dive findings), `climate-setup.md`
+  - `homelab/seapickle/`: beach house Raspberry Pi 3B+ (Tailscale jump box, connectivity probes); see `homelab/seapickle/README.md`
+- `docs/`: `CONVENTIONS.md` (where information belongs), `plans/` (point-in-time design docs + implementation plans), `research/` (deep-dive findings), `climate-setup.md`
 - `tests/`: pytest tests, mirroring source layout
 - `scripts/`: shared utilities: `dotenv` (builds `.env`), `service-env` (filters `.env.template` per service for `op run`), `quote-env-values`, `locations-filter.jq` (1Password items to the locations registry), `secret_entry.py` (`just secret-entry`, the escape hatch when 1Password is unreachable)
 - `.parkinglot/`: gitignored session handoffs for the agent's park/unpark workflow

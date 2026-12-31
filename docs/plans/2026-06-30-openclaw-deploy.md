@@ -422,7 +422,7 @@ The adjacent npm-install `update`→`doctor`→`gateway restart` flow *was also*
 
 - **More tools / use cases.** Widen the tool profile as trust grows: read-only `just` checks → notifications → richer automation. Each widening is a config change, not a redeploy. First candidate: bring over `pickleclaw`'s web-search wiring (Gemini/`google` plugin as primary, Brave installed as standby) — left out of the day-one migration on purpose (see [Migration from pickleclaw](#migration-from-pickleclaw)), provisioned the same way (`file` SecretRefs, ClawHub install + gateway restart for Brave).
 - **goplaces second node.** Implemented via
-  `docs/superpowers/plans/2026-07-07-goplaces-node-picklelab-deploy.md` (pickleclaw repo)
+  `docs/plans/2026-07-07-goplaces-node-picklelab-deploy.md` (pickleclaw repo)
   — a credential-isolated compose sibling service for the Google Places CLI, proving the
   "exec node for a capability the gateway shouldn't hold credentials for" pattern
   mentioned in [findings §Sandbox vs nodes](../research/openclaw-homelab/findings.md#sandbox-vs-nodes-different-tools-small-overlap)

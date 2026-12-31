@@ -1,0 +1,23 @@
+[Unit]
+Description=Copy nightly restic snapshots to the second repo (old SanDisk)
+# Started by OnSuccess= in backup.service, so a failed or partial primary run
+# never reaches this repo. A separate unit so that a missing, broken or hung USB
+# disk can't fail or hold up the primary, and so the alert names which one broke.
+# No RequiresMountsFor=: an unmounted disk would then fail as a dependency, which
+# doesn't trigger OnFailure=. second-repo.sh checks the mount itself.
+After=network-online.target
+Wants=network-online.target
+OnFailure=notify-failure@%n.service
+
+[Service]
+Type=oneshot
+User=backup
+Group=backup
+# A nightly copy takes seconds and the first one minutes. Oneshot units have no
+# timeout by default, so a hung disk would otherwise never alert.
+TimeoutStartSec=2h
+# See backup.service for the cache dir, op config and token.
+Environment=RESTIC_CACHE_DIR=/srv/backups/restic-cache
+Environment=OP_CACHE=false
+EnvironmentFile=/etc/opt/homelab/op-token-picklehome
+ExecStart=/usr/bin/op --config /srv/backups/op-config run --env-file=/opt/homelab/homelab/services/backup/.env.op.template -- /opt/homelab/homelab/services/backup/second-repo.sh copy

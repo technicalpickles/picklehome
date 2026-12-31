@@ -1,8 +1,8 @@
 # Woodpecker CI
 
-Self-hosted [Woodpecker CI](https://woodpecker-ci.org) serving private GitHub repos (test-only pipelines today: run the suite on push/PR, report the check back to GitHub). Consolidates CI that would otherwise need a second GitHub Actions runner.
+Self-hosted [Woodpecker CI](https://woodpecker-ci.org) serving private GitHub repos (test-only pipelines today: run the suite on push/PR, report the check back to GitHub). Consolidates CI onto one system (the old polling GitHub Actions runner was retired in favor of it).
 
-Unlike the polling [`github-actions-runner`](../github-actions-runner/README.md), Woodpecker is **webhook-driven**, so GitHub has to reach in. That's the one real cost: a single deliberate public ingress via **Tailscale Funnel**, attached to a dedicated CI tailnet node rather than picklelab's host identity.
+Woodpecker is **webhook-driven**, so GitHub has to reach in. That's the one real cost: a single deliberate public ingress via **Tailscale Funnel**, attached to a dedicated CI tailnet node rather than picklelab's host identity.
 
 Design: [`docs/plans/2026-06-18-woodpecker-ci-design.md`](../../../docs/plans/2026-06-18-woodpecker-ci-design.md). Implementation: [`docs/plans/2026-06-18-woodpecker-ci-plan.md`](../../../docs/plans/2026-06-18-woodpecker-ci-plan.md).
 
@@ -25,7 +25,7 @@ GitHub (webhooks + OAuth)
 Three containers share one network namespace (`network_mode: service:ts-woodpecker`):
 
 - **ts-woodpecker** — Tailscale sidecar in **userspace mode** (`TS_USERSPACE=true`: HTTP-only, no `NET_ADMIN`, no `/dev/net/tun`). Owns the `woodpecker` MagicDNS name and the Funnel. Funnel config is the checked-in [`funnel.json`](funnel.json) (`TS_SERVE_CONFIG`), proxying `:443 → 127.0.0.1:8000`.
-- **woodpecker-server** — UI/API on loopback `:8000` (only Funnel exposes it). gRPC `:9000` is reachable by the local agent over loopback and, via a `TCPForward` in `funnel.json`, by tailnet members only (see [Remote agents](#remote-agents-optional)). It is deliberately absent from `AllowFunnel`, so it is not public. SQLite DB. Pinned to `:v3` (Woodpecker dropped `:latest` to prevent accidental major upgrades; `--pull always` gets patches/minors, never a major).
+- **woodpecker-server** — UI/API on loopback `:8000` (only Funnel exposes it). gRPC `:9000` is reachable by the local agent over loopback and, via a `TCPForward` in `funnel.json`, by tailnet members only (see [Remote agents](#remote-agents-optional)). It is deliberately absent from `AllowFunnel`, so it is not public. SQLite DB. Pinned to an exact version (see `compose.yaml`); Renovate bumps the server and agent together.
 - **woodpecker-agent** — runs as the `ci` uid, points at the rootless docker socket via `DOCKER_HOST`. `WOODPECKER_MAX_WORKFLOWS=2` so CI can't starve the home-automation containers on the Celeron J3455.
 
 ### Agent isolation: rootless Docker as a dedicated `ci` user
@@ -65,18 +65,7 @@ Additional agents on other machines (for example an OrbStack VM on the laptop, r
 
 `funnel.json` is a Tailscale **Serve** config that happens to carry the public Funnel entry. Only ports listed under `AllowFunnel` are public (just `:443`). The `9000` `TCPForward` entry is not listed there, so it is tailnet-only. Keep it out of `AllowFunnel`, and omit the key rather than setting it to `false`: a present-but-false key still shows a Funnel badge on the Machines page.
 
-Policy additions (admin console, not checked in):
-
-```json
-{
-  "tagOwners": { "tag:ci-agent": ["<same owners as tag:ci>"] },
-  "grants": [
-    { "src": ["tag:ci-agent"], "dst": ["tag:ci"], "ip": ["tcp:9000"] }
-  ]
-}
-```
-
-Check the live policy for an existing wildcard grant (`*` to `*`) first. If one is still active it already allows this, and the grant is decorative until the wildcard goes.
+The tailnet policy already lets `tag:ci-agent` reach `tag:ci` on `tcp:9000`. To change that, see "Tailnet policy" in [`network/README.md`](../../../network/README.md).
 
 Create the agent in the UI **before** starting it (Settings, Agents, Add agent). Filters are set there, and the agent gets its own token, so it can't pick up anything it shouldn't from its first connection. The filter form has separate key and value boxes. Enter key `!host`, value `laptop` (not `!host=laptop` as one string, which the form stores as a label literally named that). The `!` on the key makes the workflow *require* the label, so only pipelines with `labels: host: laptop` land on the VM. A plain `host` = `laptop` filter does not exclude workflows that have no `host` label at all, so unlabeled pipelines would still run there. Verify placement after any change (a no-label workflow must not reach the VM). Labels alone don't restrict an agent, since an agent reports whatever labels it likes; the server-side filter is what enforces it. Save the token to 1Password as `agent_token` on the "Woodpecker Agent VM" item, then run [`agent-vm/start-agent.sh`](agent-vm/start-agent.sh). That token, not the system `WOODPECKER_AGENT_SECRET`, is what the VM agent uses.
 
