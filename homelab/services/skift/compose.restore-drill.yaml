@@ -1,0 +1,19 @@
+# Throwaway copy of the stack for a restore drill (README "Restore drill"). Never use on picklelab.
+# Usage: docker compose -p skift-restore-drill -f compose.yaml -f compose.restore-drill.yaml ...
+services:
+  postgres:
+    restart: "no"
+  skift:
+    restart: "no"
+    environment:
+      # Without a hostname and key skift serves its unix socket only, so the copy
+      # cannot join the tailnet as `skift`.
+      SKIFT_TAILNET_HOSTNAME: !reset null
+      SKIFT_TAILNET_TAGS: !reset null
+      SKIFT_TAILNET_STATE_DIR: !reset null
+      TS_AUTHKEY: !reset null
+
+networks:
+  default:
+    # No route out: the copy can reach its own postgres and nothing else.
+    internal: true
