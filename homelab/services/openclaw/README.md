@@ -54,7 +54,7 @@ The `search-shim` service is the SearXNG-shaped backend for the gateway's `searx
 
 `deploy.sh` installs `@openclaw/searxng-plugin` at the gateway's version before the restart (a plugin installed after the gateway started stays invisible until a restart) and sets the plugin's `baseUrl` to `http://search-shim:8080`. The shim reads `OLLAMA_API_KEY` and `BRAVE_API_KEY` from the environment. Ollama answers first and Brave takes over when Ollama fails.
 
-Switching the gateway over is a separate step: set `tools.web.search.provider` to `searxng` in pickleclaw's `openclaw-config/tools.json5`. Rollback is that value back to `gemini` and a redeploy.
+The gateway uses the shim because `tools.web.search.provider` is `searxng` in pickleclaw's `openclaw-config/tools.json5`. Rollback is that value back to `gemini` and a redeploy, which needs `GEMINI_API_KEY`.
 
 ### Pickleclaw deploy key (one-time)
 
@@ -169,7 +169,7 @@ Non-secret config is set in `compose.yaml`; secrets come from the filtered `.env
 | `BRAVE_API_KEY` | `.env` (1Password) | Brave Search key for the search shim's fallback backend |
 | `OPENROUTER_API_KEY` | `.env` (1Password) | Embeddings only — Ollama Cloud doesn't support them |
 | `TELEGRAM_BOT_TOKEN` | `.env` (1Password) | Bot identity (same bot as `pickleclaw`) |
-| `GEMINI_API_KEY` | `.env` (1Password) | `web_search` (gemini provider) — reused from `pickleclaw` |
+| `GEMINI_API_KEY` | `.env` (1Password) | Rollback key for `web_search`, which now goes through the search shim (see "Search shim" above). OpenClaw's bundled `google` plugin also reads it, so media features like video understanding and image generation can still use it. Compose requires it. Reused from `pickleclaw` |
 | `OPENCLAW_ALLOWED_CHAT_IDS` | `.env` (1Password) | Comma-separated chat-ID allowlist — the front door |
 | `GOOGLE_PLACES_API_KEY` | `.env` (1Password) | Real key for the isolated `goplaces-node` service only — the `openclaw` service itself gets a hardcoded placeholder, never this value |
 | `OPENCLAW_PICKLECLAW_DEPLOY_KEY_B64` | `.env` (1Password) | Base64 ed25519 read-only deploy key; `deploy.sh` decodes it to `ssh/pickleclaw_deploy_key` to clone/pull `pickleclaw@main` (gog-mcp's build context) |
