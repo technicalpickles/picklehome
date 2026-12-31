@@ -23,14 +23,13 @@ Without that `.env`, `just` and some modules find the main checkout's real one, 
 
 ## Doctor
 
-Both must hold before you run anything else through `just`:
+Run this before anything else through `just`:
 
 ```bash
-cmp .claude/skills/verify/verify.env .env   # no output, exit 0
-just garage status                          # "Aladdin tokens not found", exit 1
+cmp .claude/skills/verify/verify.env .env && just climate-status
 ```
 
-If `cmp` reports a difference, stop. That `.env` is not yours to replace. If `garage status` shows a door, you are connected to the real house.
+It must print `ECOBEE_API_KEY not set` and exit 1. If `cmp` reports a difference, stop. That `.env` is not yours to replace. If you see thermostats, your shell has real credentials in it, so stop too.
 
 ## Drive
 
@@ -72,7 +71,7 @@ These sound safe and are not offline:
 
 ## Traps
 
-- **The fake `.env` protects `just`, not `uv run`.** Most modules only read variables that `just` exported. `uv run python garage/garage_cli.py open` ignores `.env`, finds the saved login in your home directory, and opens the door.
+- **The fake `.env` protects `just`, not `uv run`.** Most modules only read variables that `just` exported. `uv run python garage/garage_cli.py open` ignores `.env`, uses any login saved in your home directory, and opens the door.
 - **A test can pass alone and fail in a full run.** Importing `network/` or `lighting/` loads the nearest `.env` into the whole pytest process. Clear the variable with `monkeypatch.delenv` in the test, as `tests/ambient/test_client.py` does.
 - **`tests/test_no_sensitive_identifiers.py` scans tracked files only.** Run `git add` on new files before you trust it. This repo is public.
 
