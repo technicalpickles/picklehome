@@ -242,8 +242,8 @@ FOUR_MOUNTS_DF = """Filesystem                1K-blocks     Used Available Use% 
 class TestFourMounts:
     """The Docker split adds /srv/containerd and /srv/ci-docker as own mounts."""
 
-    def test_monitors_all_four_mounts(self):
-        assert FILESYSTEMS == ["/", "/srv", "/srv/containerd", "/srv/ci-docker"]
+    def test_monitors_all_four_mounts_and_the_backup_disk(self):
+        assert FILESYSTEMS == ["/", "/srv", "/srv/containerd", "/srv/ci-docker", "/mnt/backup-sandisk"]
 
     def test_parse_df_handles_four_mounts(self):
         result = parse_df(FOUR_MOUNTS_DF)

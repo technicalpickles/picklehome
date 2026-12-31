@@ -4,6 +4,8 @@ After=network-online.target docker.service
 Wants=network-online.target
 Requires=docker.service
 OnFailure=notify-failure@%n.service
+# Only a clean run feeds the second repo. A third one gets its own unit here.
+OnSuccess=backup-second-repo.service
 
 [Service]
 Type=oneshot

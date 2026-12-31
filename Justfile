@@ -396,6 +396,10 @@ host-state-run-now host="picklelab":
 backup-now host="picklelab":
     ssh {{host}} "sudo systemctl start backup.service"
 
+# Copy to the second repo now, without a new primary backup (e.g. after re-plugging the disk)
+backup-second-now host="picklelab":
+    ssh {{host}} "sudo systemctl start backup-second-repo.service"
+
 # Show recent restic snapshots from picklelab
 # Same secret-resolution path as deploy.sh's restic-init check: no plaintext
 # .env exists on picklelab anymore, so this reads RESTIC_REPOSITORY/
@@ -403,13 +407,17 @@ backup-now host="picklelab":
 backup-snapshots host="picklelab":
     ssh {{host}} "export RESTIC_REPOSITORY=\$(sudo /opt/homelab/homelab/services/backup/read-picklehome-var.sh RESTIC_REPOSITORY) RESTIC_PASSWORD=\$(sudo /opt/homelab/homelab/services/backup/read-picklehome-var.sh RESTIC_PASSWORD) RESTIC_CACHE_DIR=/srv/backups/restic-cache && sudo -u backup -E restic snapshots --tag nightly"
 
+# Same for the second repo on the backup SanDisk
+backup-second-snapshots host="picklelab":
+    ssh {{host}} "export RESTIC_REPOSITORY=/mnt/backup-sandisk/restic RESTIC_PASSWORD=\$(sudo /opt/homelab/homelab/services/backup/read-picklehome-var.sh RESTIC_PASSWORD) RESTIC_CACHE_DIR=/srv/backups/restic-cache && sudo -u backup -E restic snapshots --tag nightly"
+
 # Show backup timer status on picklelab
 backup-status host="picklelab":
     ssh {{host}} "systemctl status backup.timer --no-pager && echo '' && systemctl list-timers backup.timer --no-pager"
 
-# Show backup service logs (last run output)
+# Show backup logs for both repos (last run output)
 backup-logs host="picklelab" lines="50":
-    ssh {{host}} "journalctl -u backup.service --no-pager -n {{lines}}"
+    ssh {{host}} "journalctl -u backup.service -u backup-second-repo.service --no-pager -n {{lines}}"
 
 # Deploy disk-hygiene (docker-prune timer + disk-report utility) to picklelab
 deploy-disk-hygiene host="picklelab":

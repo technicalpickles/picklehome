@@ -1,6 +1,6 @@
 # Backup
 
-Nightly restic backups of `/srv/data` with Postgres database dumps. Runs as a dedicated `backup` system user via systemd timer at 3am.
+Nightly restic backups of `/srv/data` with Postgres database dumps. Runs as a dedicated `backup` system user via systemd timer at 3am. A second unit then copies the snapshots to a [separate disk](#second-repo).
 
 ## What's backed up
 
@@ -16,19 +16,39 @@ See [How Database Dumps Work](#how-database-dumps-work) for the `dump_postgres` 
 
 ## Retention
 
-GFS (grandfather-father-son) retention, pruned automatically after each run:
+GFS (grandfather-father-son) retention, pruned automatically after each run. Both repos use these numbers, but each prunes its own snapshots:
 
 - **7 daily** snapshots
 - **4 weekly** snapshots
 - **6 monthly** snapshots
 
-## Backup target
+## Backup targets
 
-Currently: local directory `/srv/backups/restic` on the NUC's own SSD.
+| Repo | Where | Written by |
+|------|-------|------------|
+| Primary | `/srv/backups/restic`, on the NUC's own SSD | `backup.service` |
+| Second | `/mnt/backup-sandisk/restic`, on the old SanDisk in a USB case | `backup-second-repo.service` |
 
-This is intentionally phase 1. Future work:
-- **Synology NAS** on the LAN (when online): change `RESTIC_REPOSITORY` in 1Password, re-init
-- **S3 offsite** as a second repo for disaster recovery
+An offsite repo is still to do (Backblaze B2, `picklehome.homelab.backup#2`). It gets its own unit, added to `OnSuccess=` in `backup.service` next to the second repo's.
+
+### Second repo
+
+It holds the same `nightly` snapshots as the primary, encrypted with the same password.
+
+**It covers** a dead main SSD, a full `/srv`, a damaged primary repo, and snapshots deleted from the primary by mistake.
+
+**It does not cover** anything that takes out the whole machine or the house: theft, fire, a power surge, or someone with root on picklelab. Both disks are plugged into the same NUC. A file deleted from `/srv/data` also ages out of both repos on the same schedule.
+
+How a run goes:
+
+1. `backup.service` finishes cleanly, and systemd starts `backup-second-repo.service` (`OnSuccess=`). After a failed or partial primary run, the second repo is not touched. The next clean run copies whatever it missed.
+2. `second-repo.sh copy` checks that `/mnt/backup-sandisk` is mounted. If it isn't, it writes nothing and fails.
+3. `restic copy` brings over the snapshots the second repo doesn't have. It verifies every blob it reads, so damaged primary data fails the copy instead of spreading. That is why this isn't an `rsync` of the repo directory.
+4. Only after a complete copy, `restic forget --prune` applies retention.
+
+Both units alert on Telegram, and the alert names the unit. `backup.service` means the primary failed. `backup-second-repo.service` means last night's primary backup is fine and the second copy is not, and its error line starts with `ERROR: SECOND backup repo`.
+
+If the disk was unplugged, plug it in, run `sudo mount /mnt/backup-sandisk`, then `just backup-second-now`. If it was replaced, follow [the runbook](../../../docs/runbooks/provision-backup-sandisk.md), then run `just deploy-backup` to create the repo. The nightly run never creates one.
 
 ## Prerequisites (one-time)
 
@@ -42,14 +62,14 @@ Create a `Restic Backup` item in the `picklehome` 1Password vault:
 ## First-time Setup
 
 ```bash
-just deploy-backup   # install restic, create backup user, set up ACLs, init repo, enable timer
+just deploy-backup   # install restic, create backup user, set up ACLs, init both repos, enable timer
 ```
 
 No local `.env` needed — secrets resolve host-side via `op run` against picklelab's
 1Password service-account token, same as every other service (see
 [homelab/services/README.md](../README.md)).
 
-`deploy.sh` is idempotent. It creates the `backup` system user (in `docker` group so `docker exec` works for pg_dump), sets up ACLs on service data dirs (so the backup user can read files owned by container UIDs), and initializes the restic repo if not already initialized.
+`deploy.sh` is idempotent. It creates the `backup` system user (in `docker` group so `docker exec` works for pg_dump), sets up ACLs on service data dirs (so the backup user can read files owned by container UIDs), and initializes each restic repo if not already initialized. It stops before changing anything if `/mnt/backup-sandisk` isn't mounted.
 
 ## Deploying Updates
 
@@ -60,10 +80,12 @@ just deploy-backup
 ## Running Backups
 
 ```bash
-just backup-now          # manual trigger
-just backup-snapshots    # list snapshots
-just backup-status       # timer status + next run
-just backup-logs         # last 50 lines of service journal
+just backup-now               # manual trigger (both repos)
+just backup-second-now        # copy to the second repo only
+just backup-snapshots         # list snapshots
+just backup-second-snapshots  # list snapshots in the second repo
+just backup-status            # timer status + next run
+just backup-logs              # last 50 journal lines from both units
 ```
 
 ## How Database Dumps Work
@@ -89,7 +111,8 @@ Restores use `restic restore`. The restic repo and password are in 1Password (`o
 export RESTIC_REPOSITORY=$(sudo /opt/homelab/homelab/services/backup/read-picklehome-var.sh RESTIC_REPOSITORY)
 export RESTIC_PASSWORD=$(sudo /opt/homelab/homelab/services/backup/read-picklehome-var.sh RESTIC_PASSWORD)
 sudo -u backup -E restic snapshots             # list available snapshots
-sudo -u backup -E restic restore latest --target /srv/data
+sudo mkdir -p /srv/restore && sudo chown backup:backup /srv/restore
+sudo -u backup -E restic restore latest --target /srv/restore   # files land in /srv/restore/srv/data
 ```
 
 These work as-is at an interactive terminal (a plain `sudo -u backup ...` isn't covered
@@ -108,11 +131,33 @@ Database dumps inside the restored tree can be replayed into a fresh Postgres wi
 cat /srv/data/<service>/dumps/pg_dumpall.sql | docker exec -i <service>-db-1 psql -U <db_user>
 ```
 
+restic recreates the full path under `--target`, so `--target /srv/data` would write to
+`/srv/data/srv/data`. Files restored as `backup` are owned by `backup`. To put everything
+back in place with its original owners, run restic as root, which asks for your password and
+overwrites what is there: `sudo -E restic restore latest --target /`.
+
+### Restore from the second disk
+
+Same commands and password, different repo:
+
+```bash
+export RESTIC_REPOSITORY=/mnt/backup-sandisk/restic
+```
+
+If picklelab itself is dead, plug the USB disk into any Linux machine with restic (it's ext4,
+which macOS can't read), mount it, and use the password from 1Password:
+
+```bash
+sudo mount /dev/disk/by-label/backup-sandisk /mnt
+sudo restic -r /mnt/restic restore latest --target /srv/restore
+```
+
 ## Data Locations (on picklelab)
 
 ```
 /srv/backups/restic/         : restic repository (snapshots, encrypted)
-/srv/backups/restic-cache/   : restic cache (owned by backup user, safe to delete)
+/mnt/backup-sandisk/restic/  : second restic repository, on its own disk
+/srv/backups/restic-cache/   : restic cache for both repos (owned by backup user, safe to delete)
 /srv/data/<service>/dumps/   : per-service SQL dumps (rewritten each run)
 ```
 

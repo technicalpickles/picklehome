@@ -21,6 +21,8 @@ jobs:
           version: ${{ steps.uv.outputs.version }}
           enable-cache: true
       - run: uv sync --locked
+      # The backup tests use real restic. ubuntu-24.04's package is picklelab's version.
+      - run: sudo apt-get update && sudo apt-get install -y restic
       - run: uv run pytest tests
 
   # Pull requests build only the images whose inputs changed, so a broken Dockerfile
