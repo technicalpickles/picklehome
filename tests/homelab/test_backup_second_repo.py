@@ -1,7 +1,7 @@
 """backup.sh and second-repo.sh against real restic repos in a temp dir.
 
 `docker`, `sudo` and `mountpoint` are stubs on PATH; restic is real. picklelab runs
-0.16.4, which is also what `apt-get install restic` gives CI. Locally:
+0.16.4, which is also what CI installs. Locally:
 
     mise exec restic@0.16.4 -- uv run pytest tests/homelab/test_backup_second_repo.py
 """
