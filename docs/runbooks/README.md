@@ -25,7 +25,7 @@ immediately when a secret leaks:
 |---|---|
 | [Tailscale](rotate-tailscale.md) | auth keys, API OAuth client |
 | [GitHub](rotate-github.md) | workspace PAT, Woodpecker OAuth app, deploy keys |
-| [OpenClaw](rotate-openclaw.md) | gateway token, Telegram bot, GOG MCP token, Ollama / OpenRouter / Gemini keys |
+| [OpenClaw](rotate-openclaw.md) | gateway token, Telegram bot, GOG MCP token, Ollama / OpenRouter / Gemini / Brave keys |
 | [Brineworks](rotate-brineworks.md) | API key, MCP key, Postgres password |
 | [skift](rotate-skift.md) | Postgres password (scripted), tailnet auth key |
 | [Open WebUI, Open Terminal, UniFi](rotate-open-webui-unifi.md) | admin password, secret key, terminal key, UniFi login and key |
