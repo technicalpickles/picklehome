@@ -35,6 +35,7 @@ Consequences:
 | `compose.yaml` | The release's compose file (skift + `postgres:18`, both pinned by digest), adapted. Header comment lists every change from upstream |
 | `compose.picklelab.yaml` | Bind mounts under `/srv/data/skift/` |
 | `deploy.sh` | Op-run template, data dirs and ownership, systemd, health over the tailnet |
+| `compose.restore-drill.yaml` | Override that turns the stack into a throwaway copy for a [restore drill](#restore-drill) |
 | `skift.service` | Wraps `docker compose up -d` in `op run` |
 | `skift-snapshot.service`, `.timer`, `snapshot.sh` | Nightly `skift admin snapshot` at 02:30 |
 | `.env.vars` | `SKIFT_POSTGRES_PASSWORD`, `SKIFT_TS_AUTHKEY` |
@@ -73,9 +74,128 @@ The existing restic job backs up `/srv/data` wholesale, so by default it would t
 
 The database backup is `skift admin snapshot`: one consistent-transaction copy of every table, written complete-or-not-at-all, 5 newest kept. `skift-snapshot.timer` runs it at 02:30, ahead of the 03:00 restic run, into `/srv/data/skift/snapshots`, which restic does pick up. So: restic covers the snapshots, not the live database. It does not use `backup.sh`'s `dump_postgres` (that finds a compose service named `db`; skift's is `postgres`, kept to match upstream).
 
-Restore: `skift admin restore --clean <snapshot>` with the service stopped; see the [restore section of the deploy docs](https://skift.stead.ing/docs/deploying/#restore-a-snapshot). Unverified here: nobody has restored one on this setup.
+Restore: `skift admin restore <snapshot>` into an empty database, or `--clean` to wipe one that already has data; see [Restoring](#restoring). Last proven 2026-12-31.
 
 Run one by hand: `ssh picklelab sudo systemctl start skift-snapshot.service`, then `ls /srv/data/skift/snapshots`.
+
+## Restoring
+
+Upstream reference: [restore a snapshot](https://skift.stead.ing/docs/deploying/#restore-a-snapshot). Never run `skift admin ... --help`, because it prints the database password.
+
+### Restore drill
+
+This restores the newest snapshot out of restic into a throwaway stack on the Mac (OrbStack), so picklelab only serves the download. It uses the real `compose.yaml`, so the skift and Postgres images are production's.
+
+A snapshot is the whole backlog. Keep it in a private temp folder and delete it at the end.
+
+1. Save this as `fetch.sh`. The restic password stays in a shell variable on picklelab, and `--no-lock --no-cache` means nothing is written there.
+
+   ```bash
+   set -euo pipefail
+   read_var=/opt/homelab/homelab/services/backup/read-picklehome-var.sh
+   RESTIC_REPOSITORY=$(sudo -n "$read_var" RESTIC_REPOSITORY)
+   RESTIC_PASSWORD=$(sudo -n "$read_var" RESTIC_PASSWORD)
+   export RESTIC_REPOSITORY RESTIC_PASSWORD
+   sudo -n -u backup -E restic --no-lock --no-cache --quiet "$@"
+   ```
+
+2. Find the newest snapshot file, then stream it to the Mac. The container reads the file as uid 65532, hence the `chmod`.
+
+   ```bash
+   mkdir -m 700 drill
+   ssh picklelab 'bash -s -- ls latest /srv/data/skift/snapshots' < fetch.sh
+   ssh picklelab 'bash -s -- dump latest /srv/data/skift/snapshots/<file>' < fetch.sh > drill/<file>
+   chmod 644 drill/<file>
+   ```
+
+3. Save this as `drill.env`. `compose.yaml` insists on both values, and the drill needs neither secret.
+
+   ```
+   SKIFT_POSTGRES_PASSWORD=throwaway
+   SKIFT_TS_AUTHKEY=unused
+   ```
+
+4. Save this as `dc` in the same folder and `chmod +x` it, so every command hits the same project on the local engine:
+
+   ```bash
+   #!/usr/bin/env bash
+   S=<checkout>/homelab/services/skift
+   exec docker --context orbstack compose -p skift-restore-drill --env-file drill.env \
+     -f "$S/compose.yaml" -f "$S/compose.restore-drill.yaml" "$@"
+   ```
+
+5. Start Postgres alone and check the target before restoring anything:
+
+   ```bash
+   ./dc up -d --wait postgres
+   ./dc config --format json | jq .services.skift.environment
+   docker --context orbstack network inspect skift-restore-drill_default -f '{{.Internal}} {{range .Containers}}{{.Name}} {{end}}'
+   ./dc exec postgres psql -U skift -d skift -tAc "select count(*) from pg_tables where schemaname='public'"
+   ```
+
+   Expect only `DATABASE_URL` with host `postgres` and password `throwaway`, then `true skift-restore-drill-postgres-1`, then `0`. Stop if any of them differs.
+
+6. Restore, then start skift:
+
+   ```bash
+   ./dc run --rm --no-deps -T -v "$PWD/drill:/drill:ro" skift skift admin restore /drill/<file>
+   ./dc up -d skift
+   ./dc logs skift
+   ```
+
+   The restore prints `taken_by`, `schema_version` and a row count per table. The log should reach `database reachable; ready`.
+
+7. Read it back. `skift` inside either container acts as the same principal, so the same commands work on both sides:
+
+   ```bash
+   ./dc exec -T skift skift project list --include-archived --page-size 200
+   ./dc exec -T skift skift node list --view full --page-size 200
+   ssh picklelab docker exec skift-skift-1 skift node list --view full --page-size 200
+   ```
+
+   Follow `next_page_token` with `--page-token`. Compare nodes by `id`, and leave out live nodes whose `created_at` is after the snapshot's `taken_at`. For a full read-back, diff `skift node show <ref>` for a node nobody has touched since.
+
+8. Clean up, and check nothing is left:
+
+   ```bash
+   ./dc down --volumes --remove-orphans
+   rm drill/<file> && rmdir drill
+   docker --context orbstack ps -a --filter name=skift-restore-drill
+   docker --context orbstack volume ls --filter name=skift-restore-drill
+   ```
+
+### Last drill: 2026-12-31
+
+It worked. The snapshot was the 02:30 UTC one from that night's restic run (skift 0.6.0, schema 29, 6.6 MB).
+
+| Check | Result |
+|---|---|
+| Fetch out of restic | about 4 seconds |
+| Restore into an empty database | 1.4 seconds, 25 tables |
+| Restore again with `--clean` over the restored data | 1.4 seconds; without `--clean` it refuses, as documented |
+| Projects | 82 restored, 82 live, same ids |
+| Nodes | 1419 restored, 1453 live. All 34 extra were created after the snapshot, and every project's count matches without them |
+| Existing nodes that differ from live | 26, each with a live event after the snapshot |
+| One node with a body, 3 comments, 3 edges and a result | `skift node show` output byte-identical to live |
+
+### Restoring on picklelab
+
+**Verify:** nobody has run this on picklelab. The drill proved the same `run ... restore --clean` step with production's images, but not the `op run` wrapper or the bind mounts.
+
+`systemctl stop skift.service` runs `docker compose down`, which stops Postgres too, and the restore needs Postgres up. Stop only skift. This needs root, because `op run` reads the root-only service-account token. Everything written since the snapshot is lost.
+
+```bash
+docker stop skift-skift-1
+cd /opt/homelab/homelab/services/skift
+set -a; . /etc/opt/homelab/op-token-picklehome; set +a
+op run --env-file=.env.op.template -- docker compose -f compose.yaml -f compose.picklelab.yaml \
+  run --rm --no-deps -T skift skift admin restore --clean /var/lib/skift/snapshots/<file>
+docker start skift-skift-1
+```
+
+If the file has to come from restic, put it in `/srv/data/skift/snapshots` first, readable by uid 65532.
+
+**Reset event consumers after restoring onto a new Postgres data directory.** `skift events` cursors hold Postgres transaction ids, and a new cluster starts counting from near zero while the restored events keep their old, higher ids. In the drill, a consumer resuming with a cursor from the old server was sent 5278 events, nearly the whole history, when one new node was created. A consumer that started without a cursor got just the new one. So drop any saved cursor and start fresh. Reading the code, an old cursor can also miss events written before the consumer reconnects. A `--clean` restore into the existing cluster should not have this problem, since its counter carries on (not tested).
 
 ## First-time setup
 
