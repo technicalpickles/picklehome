@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Check one homelab service from this checkout. Deploys nothing, contacts no server,
+# reads no .env, and uses placeholder values for every variable.
+#
+#   .claude/skills/verify/scripts/check-service <service> [<base-compose.yaml>]
+#
+# <service> is a directory under homelab/services. The second argument is only for a
+# service whose base compose file lives in another repo (brineworks-server, nikke).
+#
+#   scripts   shellcheck, errors only (a syntax error is one)
+#   env       every name in .env.vars has a line in .env.template
+#   compose   base + picklelab override parse, and every required variable comes from
+#             .env.vars or deploy.sh
+#   units     systemd-analyze verify in a throwaway ubuntu:24.04 container (needs Docker
+#             and network for apt), with this checkout at /opt/homelab as on picklelab
+#             and stubs for `op` and `docker`
+#
+# Exits 1 if any check fails, 2 on bad usage. SKIP means the check did not run.
+set -uo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." || exit 2
+service=${1:-}
+dir=homelab/services/$service
+if [ -z "$service" ] || [ ! -d "$dir" ]; then
+    echo "usage: check-service <service> [<base-compose.yaml>], service one of:" >&2
+    find homelab/services -mindepth 1 -maxdepth 1 -type d ! -name '__*' -exec basename {} \; | sort >&2
+    exit 2
+fi
+base=${2:-$dir/compose.yaml}
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+failures=0
+
+# Runs a command; its output is shown only when it fails.
+check() { # <label> <command>...
+    local label=$1 out
+    shift
+    if out=$("$@" 2>&1); then
+        echo "PASS  $label"
+    else
+        echo "FAIL  $label"
+        printf '%s\n' "$out" | sed 's/^/      /'
+        failures=$((failures + 1))
+    fi
+}
+
+scripts=()
+while IFS= read -r f; do
+    if head -1 "$f" | grep -qE '^#!.*sh$'; then scripts+=("$f"); fi
+done < <(find "$dir" -type f)
+if [ ${#scripts[@]} -gt 0 ]; then
+    check "scripts: shellcheck (${#scripts[@]})" shellcheck -x -S error "${scripts[@]}"
+fi
+
+if [ -f "$dir/.env.vars" ]; then
+    # service-env only warns about a name missing from the template, so fail on that here.
+    # Its stdout (1Password references, no values) is dropped.
+    names_resolve() {
+        local err
+        err=$(scripts/service-env "$dir/.env.vars" --template .env.template 2>&1 >/dev/null) || { echo "$err"; return 1; }
+        [ -z "$err" ] || { echo "$err"; return 1; }
+    }
+    check "env: .env.vars names exist in .env.template" names_resolve
+fi
+
+if [ ! -f "$dir/compose.picklelab.yaml" ]; then
+    echo "SKIP  compose: this service has no compose file"
+elif [ ! -f "$base" ]; then
+    echo "SKIP  compose: the base file is in another repo, pass its path as the second argument"
+else
+    # Numeric, so the same placeholder is valid as a port.
+    {
+        [ ! -f "$dir/.env.vars" ] || grep -E '^[A-Z]' "$dir/.env.vars"
+        grep -v '^[[:space:]]*#' "$dir/deploy.sh" | grep -oE '[A-Z][A-Z0-9_]+=' | tr -d =
+    } | sort -u | sed 's/$/=1234/' > "$tmp/placeholder.env"
+    check "compose: config" docker compose --project-directory "$dir" --env-file "$tmp/placeholder.env" \
+        -f "$base" -f "$dir/compose.picklelab.yaml" config --quiet --no-env-resolution
+fi
+
+if compgen -G "$dir/*.service" >/dev/null; then
+    # shellcheck disable=SC2016  # expands inside the container
+    check "units: systemd-analyze verify" docker run --rm -v "$PWD:/opt/homelab:ro" ubuntu:24.04 bash -c '
+        set -e
+        { apt-get update -qq && apt-get install -y -qq --no-install-recommends systemd; } >/tmp/apt.log 2>&1 \
+            || { cat /tmp/apt.log; exit 1; }
+        for stub in op docker; do ln -s /bin/true /usr/bin/$stub; done
+        cd /etc/systemd/system
+        cp /opt/homelab/homelab/config/*.service .
+        cp /opt/homelab/homelab/services/*/*.service /opt/homelab/homelab/services/*/*.timer .
+        printf "[Service]\nExecStart=/bin/true\n" > docker.service
+        units=()
+        for f in /opt/homelab/'"$dir"'/*.service /opt/homelab/'"$dir"'/*.timer; do
+            [ -e "$f" ] || continue
+            name=$(basename "$f")
+            units+=("${name/@./@example.}")
+        done
+        # Unknown keys and sections are warnings with exit 0, so any output is a failure.
+        out=$(systemd-analyze verify --man=no "${units[@]}" 2>&1) || { echo "$out"; exit 1; }
+        [ -z "$out" ] || { echo "$out"; exit 1; }'
+fi
+
+if [ "$failures" -eq 0 ]; then
+    echo "$service: all checks that ran passed"
+else
+    echo "$service: $failures check(s) failed"
+    exit 1
+fi

@@ -35,7 +35,7 @@ The README's Secrets section explains the two paths (local `.env` via `just dote
 
 **Gotcha:** 1Password field labels feeding `op inject` / `scripts/locations-filter.jq` must have no leading/trailing whitespace. A stray space (e.g. `" yale_houses"`) silently drops the field from the generated `.env` with no error, so a location value just quietly goes missing.
 
-**Gotcha:** `set dotenv-load` in the Justfile walks up parent directories. A worktree created without its own `.env` still gets the main checkout's real `.env` for anything run through `just`, so "no `.env` here" does not mean "no live device access." Direct `uv run` invocations don't walk up, which is why a fresh worktree hits `ECOBEE_API_KEY not set` until you run `just dotenv` there (needs the sandbox off, see below). Tracked as taskwarrior `f6948c15` for whether to scope it down.
+**Gotcha:** `set dotenv-load` in the Justfile walks up parent directories. A worktree created without its own `.env` still gets the main checkout's real `.env` for anything run through `just`, so "no `.env` here" does not mean "no live device access." Direct `uv run` of `climate`, `garage`, `locks` and the rest doesn't read `.env` at all, which is why it hits `ECOBEE_API_KEY not set`. `lighting/` and `network/` do: they call `load_dotenv()` on import, which walks up the same way, so a full `pytest` run picks up the real values too. To check a change without live access, use the `verify` skill, which puts a fake `.env` in the worktree. For live access there, run `just dotenv` (needs the sandbox off, see below). Tracked as taskwarrior `f6948c15` for whether to scope it down.
 
 ## Sandbox
 
