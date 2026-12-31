@@ -4,7 +4,7 @@ Date: 2026-11-10
 
 ## Status
 
-Accepted. Supersedes [ADR 0001](0001-pause-climate-auto-switch-timer.md). Temporary: revisit by 2026-12-01 (taskwarrior `d24bb464`, project `picklehome.climate.ecobee`).
+Accepted. Supersedes [ADR 0001](0001-pause-climate-auto-switch-timer.md). Temporary: revisit by 2027-03-01 (taskwarrior `d24bb464`, project `picklehome.climate.ecobee`). The first revisit date, 2026-12-01, passed with Josh choosing on 2026-12-08 to keep it paused through the winter.
 
 ## Context
 
@@ -21,7 +21,7 @@ Since then:
 
 1. Keep the timer paused. `TIMER_PAUSED=1` in `homelab/services/climate-auto-switch/deploy.sh` stays, and the resume steps in ADR 0001 ("Resuming") still apply unchanged.
 2. Keep the 60/65 band. 58/67 is the only change the replay supports (12 flips instead of 16 over eight months) and is not worth a spec change by itself.
-3. Revisit by 2026-12-01, or earlier on a warm spell that pushes the 24-hour mean above 65°F, since that is the first time the timer would change the mode.
+3. Revisit by 2027-03-01 (was 2026-12-01), or earlier on a warm spell that pushes the 24-hour mean above 65°F, since that is the first time the timer would change the mode.
 4. Do the Bugsink wiring (`c1a96de2`) before or with the re-enable, so Ecobee OAuth expiry shows up as one counted issue and not a silent failure every 15 minutes.
 
 ## Alternatives considered
@@ -40,4 +40,5 @@ Since then:
 ### Negative
 
 - Until the timer is back, nothing flips the mode. A warm spell in a heating season would leave the house on Comfort Heat by hand until someone notices.
-- The pause still lives in a script constant. The mitigation is the taskwarrior reminder, now due 2026-12-01.
+- The pause still lives in a script constant. The mitigation is the taskwarrior reminder, now due 2027-03-01.
+- host-state skips the timer while it is linked but not enabled (2026-12-08), so the pause doesn't file a critical task. Resuming per ADR 0001 enables it, which brings the check back.

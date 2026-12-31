@@ -1,7 +1,5 @@
 # Unified Python Project (picklehome) Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Merge climate and network into a single `picklehome` project with one lockfile, pinned deps, and shared utility code.
 
 **Architecture:** Rename the project from `picklehome-climate` to `picklehome`, add `network` as an installable package alongside `climate`, add all network deps to `pyproject.toml`, extract duplicated UniFi auth code into `network/unifi.py`, and drop the ad-hoc `--with` flags from the Justfile.

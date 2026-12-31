@@ -1,0 +1,9 @@
+[Unit]
+Description=Snapshot the skift database (skift admin snapshot)
+After=skift.service docker.service
+Requires=docker.service
+OnFailure=notify-failure@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/homelab/homelab/services/skift/snapshot.sh

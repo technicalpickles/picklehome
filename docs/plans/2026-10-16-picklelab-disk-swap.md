@@ -866,7 +866,7 @@ so it gets its own PR touching `homelab/services/backup/`.
       Done 2026-11-12: mounted at `/mnt/backup-sandisk` with an immutable
       mountpoint. The unmounted-write and unplugged-reboot checks have not
       been run. The `mountpoint -q` guard belongs to the backup PR below.
-- [ ] Second repo + schedule per `homelab/services/backup/README.md`; that
+- [x] Second repo + schedule per `homelab/services/backup/README.md`; that
       PR owns the details. The same PR adds `/mnt/backup-sandisk` to the disk
       monitor's `FILESYSTEMS` (`9fd7f741`).
 

@@ -1,7 +1,5 @@
 # disk-hygiene Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Ship `homelab/services/disk-hygiene/`: a weekly systemd timer that prunes docker build churn on both docker roots, plus a passwordless `disk-report` diagnostic; so `/srv` can't silently fill to 100% again.
 
 **Architecture:** Host-level systemd oneshot + timer (no container), mirroring the `backup` service. A root-owned `disk-report` script installed to `/usr/local/sbin` and made passwordless-sudo-able via a pinned `NOPASSWD` drop-in. The prune script reuses `disk-report` for before/after logging and fails the unit if `/srv` is still over threshold.

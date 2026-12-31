@@ -3,7 +3,7 @@
 set -uo pipefail
 
 BACKUP_TAG="nightly"
-DATA_DIR="/srv/data"
+DATA_DIR="${BACKUP_DATA_DIR:-/srv/data}"
 
 # --- Database dumps ---
 # Each dump lands in the service's data dir so restic picks it up automatically.
@@ -71,6 +71,11 @@ check_sqlite_snapshot "openclaw.sqlite" || DUMP_FAILURES=$((DUMP_FAILURES + 1))
 # large, owned by the postgres container's uid (unreadable by the backup
 # user), and not consistent unless postgres is stopped.
 #
+# Exclude /srv/data/skift/db and /srv/data/skift/state: the raw Postgres data dir (uid 999,
+# unreadable, inconsistent while running) and the tailnet node's key. The nightly
+# `skift admin snapshot` into /srv/data/skift/snapshots is the database backup; losing
+# state/ only means re-enrolling the node with a fresh auth key.
+#
 # Exclude /srv/data/open-terminal: Open Terminal's scratch home directory for
 # the chat AI's sandboxed shell sessions. Disposable AI-experiment data, not
 # source of truth -- anything worth keeping gets moved to a real vault/repo/
@@ -103,6 +108,8 @@ restic backup "$DATA_DIR" --tag "$BACKUP_TAG" --verbose \
     --exclude "$DATA_DIR/brineworks-server/db" \
     --exclude "$DATA_DIR/brineworks-server/keyring" \
     --exclude "$DATA_DIR/bugsink/db" \
+    --exclude "$DATA_DIR/skift/db" \
+    --exclude "$DATA_DIR/skift/state" \
     --exclude "$DATA_DIR/open-webui/openclaw-bridge" \
     --exclude "$DATA_DIR/open-webui/.cache" \
     --exclude "$DATA_DIR/open-webui/cache/embedding" \
@@ -127,11 +134,17 @@ restic forget \
     --keep-weekly 4 \
     --keep-monthly 6 \
     --prune
+FORGET_EXIT=$?
 
 echo "==> Backup complete"
 restic snapshots --tag "$BACKUP_TAG" --latest 3
 
-# Exit non-zero if anything went sideways, so systemd marks the run as failed.
+# Exit non-zero if anything went sideways, so systemd marks the run as failed
+# and doesn't start backup-second-repo.service.
+if [ "$FORGET_EXIT" -ne 0 ]; then
+    echo "ERROR: restic forget --prune failed with exit $FORGET_EXIT: snapshot saved but old ones not pruned" >&2
+    exit 1
+fi
 if [ "$DUMP_FAILURES" -gt 0 ]; then
     echo "WARNING: $DUMP_FAILURES database dump(s) failed" >&2
     exit 1

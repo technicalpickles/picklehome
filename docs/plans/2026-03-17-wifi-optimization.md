@@ -1,7 +1,5 @@
 # WiFi Optimization Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Disable redundant AT&T BGW WiFi radio, re-scan to validate channel plan, then add read-only BGW WiFi status to `bgw.py`.
 
 **Architecture:** The BGW at 192.168.8.254 has its own WiFi radio which is redundant (all devices use UniFi APs). Its 2.4GHz broadcast on ch 1 at -11 dBm is the strongest interferer on that channel, directly impacting Josh Office and Tracy Office APs. Disabling it removes the interference, then we re-evaluate the 2.4GHz channel plan. The BGW exposes WiFi config via CGI endpoints (`.ha` pages) at `http://192.168.8.254/cgi-bin/`. We'll add a read-only `wifi` subcommand to `bgw.py` to surface that state.

@@ -1,7 +1,5 @@
 # picklehome dev hosts implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** an OrbStack machine that every `just deploy-<service>` recipe targets unmodified, cloned from a golden machine, with picklelab's deploy path provably unchanged.
 
 **Architecture:** host identity moves from literals in `deploy.sh` into a per-host env file read by one sourced helper. `scripts/service-env` gains a per-host overlay so one `.env.template` serves every host. A `deploy-preflight` script owns the Mac-side guards for both deploy recipes. Golden, new, rm and ls are shell scripts under `homelab/devhost/` with `just` wrappers.

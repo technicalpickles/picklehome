@@ -13,7 +13,7 @@ When a site or service is slow, timing out, or "broken" (especially Cloudflare-h
 - **Tailnet suffix:** `tail2023b7.ts.net` (verify with `tailscale status --json | jq -r '.CurrentTailnet.MagicDNSSuffix'`)
 - **Service hostnames:** `<service-name>.tail2023b7.ts.net`, fronted by Tailscale Services on picklelab. TLS terminated by `tailscaled`, proxied to a `127.0.0.1:<port>` container binding. No public DNS, no Caddy.
 - **Per-service hostname** is stored as `<SERVICE>_HOST` in 1Password (e.g. `op://picklehome/TaskChampion Sync/host`) and surfaced via `.env`.
-- **Beach house node:** `seapickle` (Raspberry Pi 3B+) is the Tailscale node and subnet router at the beach house; see `homelab/seapickle/README.md`.
+- **Beach house node:** `seapickle` (Raspberry Pi 3B+) is the Tailscale jump host at the beach house (no subnet routes); see `homelab/seapickle/README.md`.
 
 ## Python Tooling
 
@@ -53,6 +53,7 @@ The sandbox enforces network access via a local HTTP proxy and `HTTP_PROXY`/`HTT
 - **`git push` to github.com over SSH** sometimes fails once with `Operation not permitted` (port 22) and then succeeds on an immediate retry. Retry once before diagnosing anything.
 - **SSH to homelab hosts (e.g. `ssh picklelab`, `just disk-report`, `just deploy-*`)**: the sandbox blocks outbound port 22 directly; SSH from an agent session routes through a local SOCKS5 relay (`com.technicalpickles.agent-ssh-relay`, gost) that only allows destinations in `~/github.com/technicalpickles/dotfiles/config/gost/agent-ssh-relay.yml`. A host missing from it fails with `Ncat: Error: connection not allowed by ruleset.` (not a sandbox error, so `dangerouslyDisableSandbox` doesn't fix it). `picklelab` and `picklelab.tail2023b7.ts.net` are already allowlisted. To add a host and reload the relay, see `dotfiles/ssh/CLAUDE.md`.
 - **`sudo` over a non-interactive `ssh host "sudo ..."` almost always needs a password on picklelab.** Only a narrow allowlist runs passwordless (`sudo -n -l` on the host shows the live list; it changes as deploy needs come up, so check it rather than guessing). Anything else hard-fails at once with `sudo: a terminal is required to read the password`, because a plain `ssh host "cmd"` allocates no pty. Prefer an allowlisted command over the one you reached for first (`apt-get install <file>.deb` is allowlisted, `dpkg -i <file>.deb` is not). `ssh -t` only helps when a human is at the keyboard to type the password. The allowlist is `homelab/config/sudoers-deploy-ops`, installed by `homelab/scripts/setup-deploy-access.sh`; widening it is a sudoers change on a production host, so confirm with the user first.
+- **Root for anything off the allowlist: `ssh picklelab-root '<cmd>'`.** A separate Automic Vault key logs in as root. Every connection pops an av approval for Josh (phone or Touch ID), so say the exact command in chat before running it. The prompt shows the local ssh command line, but can't verify what runs remotely. Each command is logged on picklelab (`journalctl -t root-ssh`). No pty and no password are needed. Agent forwarding and sftp don't work on that key. Use the allowlist when it covers the command, since it needs no human. Design: `docs/plans/2026-11-15-av-root-key-design.md`.
 
 ## Reaching picklelab and 1Password from an agent session
 
@@ -60,15 +61,21 @@ The sandbox enforces network access via a local HTTP proxy and `HTTP_PROXY`/`HTT
 
 - **`ssh picklelab` works unattended.** automic-vault is live: `ssh -G picklelab` resolves `IdentityAgent` to `~/.local/share/automic-vault/ssh-agent.sock`, no 1Password prompt. That covers `just deploy-*` and `ssh picklelab docker exec ...`. For read-only probes use pickleclaw's `scripts/openclaw-ro/remote` (the planned `picklelab-ro` was never built). Old notes saying "ssh picklelab needs a 1Password approval, an agent can't run it" are stale; fix them when you find one.
 - **`op` is the one that still touches 1Password.** The sandbox blocks its desktop-app socket, so run `op`-backed commands with the sandbox disabled. That is fine **when Josh is at the laptop** (he approves the prompt). If he isn't (phone-driven session), say what's blocked and ask; don't treat it as "can't be done". automic-vault is replacing the `op` path, which will allow approving from anywhere.
-- **These are separate walls, unrelated to 1Password:** passwordless sudo is allowlist-only on picklelab (see Sandbox above), the auto-mode classifier denies free-form prod reads (taskwarrior `f54dd775`), and the relay host allowlist. `just deploy-*` is pre-authorized by a `permissions.allow` rule in `.claude/settings.json`, which only loads for sessions started in this repo; from anywhere else the home role's classifier rule (dotfiles `claude/roles/home.jsonc`) allows a deploy Josh asked for in his own message, and a PreToolUse hook there turns `deploy-openclaw` / `deploy-brineworks-server` into a prompt when Brent was active in the last 5 minutes (same check as `just openclaw-quiet`).
+- **These are separate walls, unrelated to 1Password:** passwordless sudo is allowlist-only on picklelab (see Sandbox above), the auto-mode classifier denies free-form prod reads (old taskwarrior `f54dd775`, findable with `skift search`), and the relay host allowlist. `just deploy-*` is pre-authorized by a `permissions.allow` rule in `.claude/settings.json`, which only loads for sessions started in this repo; from anywhere else the home role's classifier rule (dotfiles `claude/roles/home.jsonc`) allows a deploy Josh asked for in his own message, and a PreToolUse hook there turns `deploy-openclaw` / `deploy-brineworks-server` into a prompt when Brent was active in the last 5 minutes (same check as `just openclaw-quiet`).
 
 ## Homelab
 
 Before changing anything under `homelab/`, read `homelab/services/CLAUDE.md`. `just deploy-<service>` needs a clean `main` checkout that matches `origin/main`; it pushes and then runs one ssh command. There is no separate scp step. `just deploy-openclaw` and `just deploy-brineworks-server` refuse (exit 75) if Brent had a non-heartbeat session active in the last 5 minutes, since the restart kills an in-flight turn. Check first with `just openclaw-quiet`; override with `HOMELAB_DEPLOY_EVEN_IF_BUSY=1 just deploy-<service>` only when Josh says to (`docs/adr/0003-refuse-deploys-while-brent-is-active.md`). Deployed services get secrets from `op run` in their systemd unit, never from a `.env` file, so a doc or compose `env_file:` that assumes otherwise is stale.
 
-## Backlog & Task Tracking
+## Reporting lock status
 
-Entry point: `task list project:picklehome`. Projects use a dotted hierarchy (`picklehome.climate.ecobee`, `picklehome.lighting.hue`, `picklehome.homelab.backup`), so `project:picklehome.climate` matches all climate sub-projects.
+| Rule | Enforced by |
+|---|---|
+| Doors that are open or unlocked are normal. During maintenance, don't remind Josh to close or lock them. | This line only (a judgment call about the reply; `just locks status` already leaves both out of health) |
+
+## Backlog
+
+Backlog: skift project `picklehome`. Sub-projects use a dotted hierarchy (`picklehome.climate.ecobee`, `picklehome.homelab.backup`).
 
 ## Coding Conventions
 
@@ -81,7 +88,7 @@ Entry point: `task list project:picklehome`. Projects use a dotted hierarchy (`p
 
 ## Documentation
 
-Before writing docs, read `docs/CONVENTIONS.md` (where a fact belongs: code comments, README, CLAUDE.md, taskwarrior, or agent memory). A module's CLAUDE.md starts with `@README.md` rather than repeating it.
+Before writing docs, read `docs/CONVENTIONS.md` (where a fact belongs: code comments, README, CLAUDE.md, the backlog, or agent memory). A module's CLAUDE.md starts with `@README.md` rather than repeating it.
 
-- docs/plans/ and docs/superpowers/plans/: point-in-time design documents. A "Status:" header or a checkbox list in one is a snapshot from when it was written, not a claim about today; check the code and `git log` before trusting either.
+- docs/plans/: point-in-time design documents. A "Status:" header or a checkbox list in one is a snapshot from when it was written, not a claim about today; check the code and `git log` before trusting either.
 - `.parkinglot/`: gitignored session handoffs (park/unpark); not documentation

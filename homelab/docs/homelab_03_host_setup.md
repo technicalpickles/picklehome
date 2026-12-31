@@ -116,6 +116,33 @@ sudo dpkg-reconfigure -plow unattended-upgrades
 
 On minimized installs, this falls back to readline (no `dialog` package). Answer `yes`.
 
+### Keep needrestart off containerd
+
+Scripted: `homelab/scripts/setup-needrestart.sh`
+
+After a library upgrade, unattended-upgrades runs needrestart, which restarts every service still using the old library. The stock config already skips `docker.service` but not `containerd.service`. On 2026-11-14 a glibc upgrade restarted containerd under a running dockerd, and dockerd then failed every `docker exec`, healthcheck and image build with "not found" until docker restarted.
+
+The script installs `homelab/config/needrestart-containerd.conf` to `/etc/needrestart/conf.d/` as a root-owned copy, then checks that needrestart skips both daemons. Both then stay on the old library until someone restarts them. host-state's `runtime-docker` check reports that as a warning, and reports a containerd restart under a running dockerd as critical. Fix either one in a quiet window with `sudo systemctl restart containerd docker`, which restarts every container.
+
+```bash
+cd /opt/homelab
+homelab/scripts/setup-needrestart.sh
+```
+
+### UPS monitoring (NUT)
+
+Scripted: `homelab/scripts/setup-nut.sh`. Configs live in `homelab/config/nut/`.
+
+The cabinet UPS (CyberPower CP1500PFCRM2U) is on USB. After 5 minutes on battery, or at 50% charge, NUT shuts picklelab down and tells the UPS to cut its outlets 20 minutes later. That cut is what makes mains returning look like a power-on to the BIOS, so "Auto power-on after power loss" (above) boots the NUC again.
+
+On picklelab, as yourself (not under `sudo`; it asks for your password):
+
+```bash
+/opt/homelab/homelab/scripts/setup-nut.sh
+```
+
+The script keeps the shutdown daemon masked unless the UPS advertises `shutdown.return`. That is not proof the outlets come back; the plug-pull test in `homelab_06_operations.md` is. Re-run it after editing anything in `homelab/config/nut/`.
+
 ### Docker Engine + Compose + `/srv` layout
 
 Scripted install: `homelab/scripts/setup-docker.sh`
