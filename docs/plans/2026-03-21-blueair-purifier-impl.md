@@ -1,7 +1,5 @@
 # BlueAir Purifier Integration: Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Add read-only BlueAir air purifier CLI to `climate/blueair/`: auth, device discovery, and status display for the Blue Pure 411i Max.
 
 **Architecture:** Mirrors the ecobee pattern: keychain auth, YAML device registry, async client wrapper, status formatter, argparse CLI. The `blueair-api` library handles all Gigya/AWS auth and API calls; we wrap it thinly.

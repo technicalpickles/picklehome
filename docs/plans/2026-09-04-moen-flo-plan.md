@@ -1,7 +1,5 @@
 # Moen Flo Water Module Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Ship `just water status` for the Moen Flo shutoff valve, plus a `scripts/secret-entry`
 helper that lets credentials be typed in from a phone over the tailnet while 1Password is
 unreachable.

@@ -27,6 +27,7 @@ immediately when a secret leaks:
 | [GitHub](rotate-github.md) | workspace PAT, Woodpecker OAuth app, deploy keys |
 | [OpenClaw](rotate-openclaw.md) | gateway token, Telegram bot, GOG MCP token, Ollama / OpenRouter / Gemini keys |
 | [Brineworks](rotate-brineworks.md) | API key, MCP key, Postgres password |
+| [skift](rotate-skift.md) | Postgres password (scripted), tailnet auth key |
 | [Open WebUI, Open Terminal, UniFi](rotate-open-webui-unifi.md) | admin password, secret key, terminal key, UniFi login and key |
 | [Device and cloud accounts](rotate-device-accounts.md) | Ecobee, Nest, Hue, LG, Yale, Aladdin, BlueAir, ConnectLife, Moen Flo, VicoHome, Cloudflare Radar, Google keys |
 | [Restic and keyring passwords](rotate-restic-and-keyrings.md) | passwords that protect data at rest. Decide before acting |
@@ -46,7 +47,7 @@ for nearly every secret, rotation is:
 3. Restart the consumer so `op run` re-reads it (`just deploy-<service>`).
 4. Check the service works on the new value.
 5. Revoke the old value at the provider.
-6. Close any taskwarrior task tracking it and note what changed.
+6. Close any skift node tracking it and note what changed.
 
 Revoke last. If step 4 fails you still have the old value to fall back to.
 
@@ -82,5 +83,5 @@ secrets from several runbooks.
 
 ### Recording it
 
-If a taskwarrior task tracks the rotation, `task <uuid> annotate "rotated, old revoked"`
-then `task <uuid> done`. Cite tasks by UUID in commits, never by integer id.
+If a skift node tracks the rotation, comment "rotated, old revoked" on it, then complete
+it. Cite nodes as `slug#N` in a `Skift:` commit trailer.

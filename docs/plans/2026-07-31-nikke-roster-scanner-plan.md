@@ -1,7 +1,5 @@
 # Nikke Roster Scanner on picklelab Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Move the nikke roster dashboard off the `pickled-coi` OrbStack VM and onto picklelab as a standard homelab service, reachable at `https://nikke.tail2023b7.ts.net` with a 6-hourly blablalink sync on a systemd timer.
 
 **Architecture:** One image built from the `nikke-roster-scanner` repo, backing two Compose services (`serve` long-lived, `sync` invoked by a timer). Source is cloned to `/opt/nikke-roster-scanner` on the host and built there, same as `brineworks-server`. The container binds host loopback only; `tailscaled` terminates HTTPS via a Tailscale Service. Persistent data lives at `/srv/data/nikke/` so the nightly restic job picks it up.

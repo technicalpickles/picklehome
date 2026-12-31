@@ -10,7 +10,8 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # picklelab's release, so apt installs the restic version it runs (0.16.4).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Read uv version from .mise.toml
@@ -21,6 +22,8 @@ jobs:
           version: ${{ steps.uv.outputs.version }}
           enable-cache: true
       - run: uv sync --locked
+      # The backup tests use real restic.
+      - run: sudo apt-get update && sudo apt-get install -y restic
       - run: uv run pytest tests
 
   # Pull requests build only the images whose inputs changed, so a broken Dockerfile
