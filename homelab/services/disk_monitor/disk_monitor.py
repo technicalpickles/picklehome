@@ -48,7 +48,7 @@ TIME_TO_FULL_DAYS = 7  # Alert if <7 days to full
 REPEAT_HOURS = 24      # Re-send an unchanged alert at most this often
 
 # Filesystems to monitor
-FILESYSTEMS = ["/", "/srv", "/srv/containerd", "/srv/ci-docker"]
+FILESYSTEMS = ["/", "/srv", "/srv/containerd", "/srv/ci-docker", "/mnt/backup-sandisk"]
 
 
 class SshError(Exception):

@@ -19,6 +19,9 @@ BACKUP_USER="backup"
 
 echo "==> Deploying commit $(git rev-parse --short HEAD)"
 
+echo "==> Checking the second backup disk is mounted"
+"$SERVICE_DIR/second-repo.sh" check
+
 echo "==> Writing filtered op-run template"
 "$REPO_DIR/scripts/service-env" "$SERVICE_DIR/.env.vars" --template "$REPO_DIR/.env.template" > "$SERVICE_DIR/.env.op.template"
 
@@ -72,9 +75,13 @@ else
     echo "    Restic repository already initialized"
 fi
 
+echo "==> Setting up the second restic repo (if needed)"
+"$SERVICE_DIR/second-repo.sh" setup
+
 echo "==> Linking systemd units"
 sudo ln -sf "$SERVICE_DIR/backup.service" /etc/systemd/system/
 sudo ln -sf "$SERVICE_DIR/backup.timer" /etc/systemd/system/
+sudo ln -sf "$SERVICE_DIR/backup-second-repo.service" /etc/systemd/system/
 
 echo "==> Reloading systemd and enabling timer"
 sudo systemctl daemon-reload

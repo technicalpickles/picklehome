@@ -1,7 +1,5 @@
 # Homelab Backup Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Nightly restic backups of all homelab service data with pg_dump for database consistency and GFS retention policy.
 
 **Architecture:** A backup script dumps each Postgres database to a file inside its service's data directory, then runs `restic backup` over all of `/srv/data`. A systemd timer triggers nightly. Restic handles snapshots, dedup, encryption, and retention (7 daily, 4 weekly, 6 monthly). The restic repo starts as a local directory (`/srv/backups/restic`) for initial testing, with Synology NAS and S3 as future targets (just change the `-r` flag).

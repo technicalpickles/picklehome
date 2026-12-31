@@ -49,10 +49,22 @@ transient_oneshot() {
   [[ $t == oneshot && ! $r =~ ^(yes|true|1|on)$ ]]
 }
 
+# Why: a paused timer (climate-auto-switch, docs/adr/0004) stays linked so a deploy can
+# resume it but is deliberately not enabled. A dangling link stays checked.
+disabled() {
+  local w
+  [[ -e $1 ]] || return 1
+  for w in "$unit_dir"/*.wants/"${1##*/}"; do
+    [[ -L $w ]] && return 1
+  done
+  return 0
+}
+
 shopt -s nullglob
 claimed=" "
 for f in "$unit_dir"/*.timer; do
   ours "$f" || continue
+  ! disabled "$f" || continue
   base=${f##*/}
   stem=${base%.timer}
   # a dangling link fails the read; timer-check reports the missing timer as UNKNOWN

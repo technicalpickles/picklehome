@@ -1,7 +1,5 @@
 # Open Terminal for Open WebUI Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Add [Open Terminal](https://docs.openwebui.com/features/open-terminal/) to the existing `open-webui` homelab service on picklelab, giving the chat AI a sandboxed shell/file/package environment it drives via tool calls, reachable at `http://open-terminal:8000` only from inside the `open-webui` Compose project.
 
 **Architecture:** Bundle `open-terminal` as a second container inside `homelab/services/open-webui/` (same multi-container-per-service-dir shape as `woodpecker`), sharing the default Compose network with `open-webui` — no host port, no Tailscale Service. `open-webui` gets `TERMINAL_SERVER_CONNECTIONS` (a `ConfigVar`, first-boot-only, same caveat as the existing `OLLAMA_API_CONFIGS`) pointing at it.

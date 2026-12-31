@@ -1,7 +1,5 @@
 # Garage Door (Aladdin Connect) Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Add garage door status and control via Aladdin Connect by Genie, following existing repo patterns.
 
 **Architecture:** New `garage/` top-level module with `garage/aladdin/` vendor submodule. OAuth2 auth via `genie-partner-sdk`, token persistence to JSON file, async CLI with argparse subcommands. Mirrors the `climate/ecobee/` auth pattern and `lighting/hue_cli.py` CLI pattern.

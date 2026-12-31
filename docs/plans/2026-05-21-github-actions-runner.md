@@ -1,7 +1,5 @@
 # GitHub Actions Self-Hosted Runner on picklelab Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Run a self-hosted GitHub Actions runner on picklelab so pirpg's CI workflow executes against the homelab instead of GitHub-hosted runners. This bypasses the GitHub Actions billing block currently preventing CI on the private pirpg repo.
 
 **Architecture:** Single Docker container (`myoung34/github-runner:latest`), managed by systemd, registered against `technicalpickles/pirpg` with label `picklelab`. Follows the existing picklehome service pattern: layered compose files (`compose.yaml` + `compose.picklelab.yaml`), `.env.vars` for secrets filtering, a `deploy.sh` invoked over SSH by a `just` recipe. Runner is **persistent** (long-running container, sequential jobs) for simplicity - ephemeral can be a future upgrade if isolation becomes important.

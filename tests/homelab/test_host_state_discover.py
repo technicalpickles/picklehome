@@ -28,6 +28,8 @@ def world(tmp_path):
         target = tmp_path / "opt" / "homelab" / "services" / name
         target.write_text("[Timer]\n" if name.endswith(".timer") else "[Service]\n")
         (unit_dir / name).symlink_to(target)
+    (unit_dir / "timers.target.wants").mkdir()
+    (unit_dir / "timers.target.wants" / "backup.timer").symlink_to(unit_dir / "backup.timer")
     (unit_dir / "hand.timer").write_text("[Timer]\n")
     (unit_dir / "hand.service").write_text("[Service]\n")
     (unit_dir / "smartd.service").symlink_to("/usr/lib/systemd/system/smartd.service")
@@ -155,6 +157,18 @@ def test_dangling_timer_link(world):
     r = _discover(world)
     assert r.returncode == 0, r.stderr
     assert f"exec {DIR}/timer-check gone.timer" in _listing(world)["timer-gone"]
+
+
+def test_linked_but_disabled_timer_skipped(world):
+    # A paused timer (climate-auto-switch, ADR 0001/0004) stays linked so a deploy can
+    # resume it, but is deliberately not enabled; it is not a fault.
+    target = world["tmp"] / "opt" / "homelab" / "services" / "paused.timer"
+    target.write_text("[Timer]\n")
+    (world["units"] / "paused.timer").symlink_to(target)
+    r = _discover(world)
+    assert r.returncode == 0, r.stderr
+    assert "timer-paused" not in _listing(world)
+    assert "timer-backup" in _listing(world)
 
 
 def test_url_with_ampersand_is_quoted(world):

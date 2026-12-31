@@ -185,6 +185,19 @@ climate-log host="picklelab" lines="10":
 deploy-taskchampion host="picklelab":
     just _deploy-remote taskchampion-sync {{host}}
 
+# Deploy skift (service + PostgreSQL, its own tailnet node) to picklelab (idempotent)
+deploy-skift host="picklelab":
+    just _deploy-remote skift {{host}}
+
+# Rotate skift's Postgres password after changing it in 1Password (docs/runbooks/rotate-skift.md)
+rotate-skift-db-password host="picklelab":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source scripts/deploy-lock.sh
+    deploy_lock_acquire {{host}} "rotate-skift-db-password"
+    homelab/services/skift/rotate-postgres-password.sh {{host}}
+
+
 # Status check for TaskChampion sync (systemd + loopback HTTP + tailscale routing)
 taskchampion-status host="picklelab":
     #!/usr/bin/env bash
@@ -307,6 +320,18 @@ tailscale-dns:
 tailscale-audit *ARGS:
     uv run --with requests --with python-dotenv network/tailscale_audit.py {{ARGS}}
 
+# Copy the live tailnet policy into network/tailscale-policy.hujson (read-only, uses Tailscale API)
+tailscale-policy-fetch:
+    uv run --with requests --with python-dotenv network/tailscale_policy.py fetch
+
+# Validate policy files and run their tests against Tailscale (default: the policy; applies nothing)
+tailscale-policy-validate *FILES:
+    uv run --with requests --with python-dotenv network/tailscale_policy.py validate {{FILES}}
+
+# Print a policy file with the owner's login filled in, ready for the admin console (pipe to pbcopy)
+tailscale-policy-render FILE="network/tailscale-policy.hujson":
+    @uv run --with requests --with python-dotenv network/tailscale_policy.py render {{FILE}}
+
 # Aladdin garage door: just garage auth | status | open | close
 garage *ARGS:
     uv run python garage/garage_cli.py {{ARGS}}
@@ -371,6 +396,10 @@ host-state-run-now host="picklelab":
 backup-now host="picklelab":
     ssh {{host}} "sudo systemctl start backup.service"
 
+# Copy to the second repo now, without a new primary backup (e.g. after re-plugging the disk)
+backup-second-now host="picklelab":
+    ssh {{host}} "sudo systemctl start backup-second-repo.service"
+
 # Show recent restic snapshots from picklelab
 # Same secret-resolution path as deploy.sh's restic-init check: no plaintext
 # .env exists on picklelab anymore, so this reads RESTIC_REPOSITORY/
@@ -378,13 +407,17 @@ backup-now host="picklelab":
 backup-snapshots host="picklelab":
     ssh {{host}} "export RESTIC_REPOSITORY=\$(sudo /opt/homelab/homelab/services/backup/read-picklehome-var.sh RESTIC_REPOSITORY) RESTIC_PASSWORD=\$(sudo /opt/homelab/homelab/services/backup/read-picklehome-var.sh RESTIC_PASSWORD) RESTIC_CACHE_DIR=/srv/backups/restic-cache && sudo -u backup -E restic snapshots --tag nightly"
 
+# Same for the second repo on the backup SanDisk
+backup-second-snapshots host="picklelab":
+    ssh {{host}} "export RESTIC_REPOSITORY=/mnt/backup-sandisk/restic RESTIC_PASSWORD=\$(sudo /opt/homelab/homelab/services/backup/read-picklehome-var.sh RESTIC_PASSWORD) RESTIC_CACHE_DIR=/srv/backups/restic-cache && sudo -u backup -E restic snapshots --tag nightly"
+
 # Show backup timer status on picklelab
 backup-status host="picklelab":
     ssh {{host}} "systemctl status backup.timer --no-pager && echo '' && systemctl list-timers backup.timer --no-pager"
 
-# Show backup service logs (last run output)
+# Show backup logs for both repos (last run output)
 backup-logs host="picklelab" lines="50":
-    ssh {{host}} "journalctl -u backup.service --no-pager -n {{lines}}"
+    ssh {{host}} "journalctl -u backup.service -u backup-second-repo.service --no-pager -n {{lines}}"
 
 # Deploy disk-hygiene (docker-prune timer + disk-report utility) to picklelab
 deploy-disk-hygiene host="picklelab":
@@ -514,7 +547,16 @@ deploy-openclaw host="picklelab":
     ssh {{host}} "chmod -R go-w $PLUGIN_DIR/brineworks-approval"
     echo "==> Copying workspace-git-sync.sh (private pickleclaw repo, gitignored here) to {{host}}"
     scp homelab/services/openclaw/workspace-git-sync.sh {{host}}:/opt/homelab/homelab/services/openclaw/workspace-git-sync.sh
-    ssh {{host}} "cd /opt/homelab && HOMELAB_DEPLOY_LOCK_HELD=1 HOMELAB_DEPLOY_EVEN_IF_BUSY=${HOMELAB_DEPLOY_EVEN_IF_BUSY:-} homelab/services/openclaw/deploy.sh"
+    # Stamp each `==>` step header with elapsed seconds so a slow deploy shows where the
+    # time went. Done here, not in deploy.sh, so no output is lost to a buffered process
+    # substitution when ssh exits; pipefail keeps ssh's exit status.
+    ssh {{host}} "cd /opt/homelab && HOMELAB_DEPLOY_LOCK_HELD=1 HOMELAB_DEPLOY_EVEN_IF_BUSY=${HOMELAB_DEPLOY_EVEN_IF_BUSY:-} homelab/services/openclaw/deploy.sh" 2>&1 \
+        | while IFS= read -r line; do
+            case "$line" in
+                "==> "*) printf '%s [+%ss]\n' "$line" "$SECONDS" ;;
+                *) printf '%s\n' "$line" ;;
+            esac
+        done
 
 # Status doubles as a self-test: systemd, loopback health, tailscale routing, security audit
 openclaw-status host="picklelab":
