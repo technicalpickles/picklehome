@@ -1,7 +1,5 @@
 # Climate Directory Restructure + Status Command: Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Rename `ecobee/` to `climate/` with proper code/config/spec separation, consolidate thermostat IDs into a registry, and add a `status` command showing current thermostat state.
 
 **Architecture:** Move the Python package to `climate/ecobee/`, config YAMLs to `climate/config/`, spec docs to `climate/spec/`. A new `thermostats.yaml` registry holds all thermostat IDs and a `managed` flag (Cottage is `managed: false`). The `status` command reads from this registry and the live API; all other commands are updated to resolve IDs through it too.

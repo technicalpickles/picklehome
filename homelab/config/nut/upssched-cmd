@@ -1,0 +1,12 @@
+#!/bin/sh
+# Installed to /etc/nut/upssched-cmd by homelab/scripts/setup-nut.sh
+# upssched runs this with the name of the timer that fired.
+case "$1" in
+    onbatt)
+        logger -t upssched-cmd "on battery for 5 minutes, shutting down"
+        upsmon -c fsd
+        ;;
+    *)
+        logger -t upssched-cmd "unknown timer: $1"
+        ;;
+esac

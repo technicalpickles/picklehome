@@ -8,7 +8,7 @@ I ran Home Assistant for quite a while, loved it, and even contributed to it. At
 
 So instead of picking up where I left off, I'm taking a different approach: writing small, concrete scripts for specific things I actually want to automate or monitor, and exploring what it feels like to build home tooling agentically, with AI doing a lot of the heavy lifting while I direct what gets built.
 
-No dashboard. Just Python scripts, a task runner, 1Password for secrets, and one NUC in the closet for the handful of things that need to stay up. If a script does something useful, it earns its place.
+No dashboard. Just Python scripts, a task runner, 1Password for secrets, and one NUC in the network rack for the handful of things that need to stay up. If a script does something useful, it earns its place.
 
 ## What's Here
 
@@ -164,7 +164,7 @@ For a guided first-time walkthrough of the climate tools, see [`docs/climate-set
 
 Everything lives in 1Password (the `picklehome` vault, mostly). There are two ways it gets to code, and they don't overlap:
 
-- **Local dev on the Mac:** `just dotenv` runs `op inject` over `.env.template` to produce a gitignored `.env`, which scripts load via `python-dotenv` (and `just` loads via `set dotenv-load`).
+- **Local dev on the Mac:** `just dotenv` runs `op inject` over the keys listed in `.env.local.vars` (a subset of `.env.template`) to produce a gitignored `.env`, which scripts load via `python-dotenv` (and `just` loads via `set dotenv-load`). Deploy-only secrets are left out on purpose.
 - **Deployed services on picklelab:** no `.env` at all. Each service's systemd unit wraps `docker compose` in `op run` against a read-only service-account token on the host, so secrets resolve at container start and never touch disk. `just dotenv` isn't part of that path.
 
 `CLAUDE.md` has the step-by-step for adding a secret and the gotchas; `homelab/services/README.md` has the deploy side.
@@ -228,8 +228,8 @@ How they're written:
   - `homelab/config/`: host-side config applied by deploy scripts (the passwordless-sudo allowlist `sudoers-deploy-ops`, among others)
   - `homelab/scripts/`: host setup helpers (`setup-deploy-access.sh`)
   - `homelab/docs/`: host setup, operations runbook, agent access model
-  - `homelab/seapickle/`: beach house Raspberry Pi 3B+ (Tailscale jump box, subnet router, connectivity probes); see `homelab/seapickle/README.md`
-- `docs/`: `CONVENTIONS.md` (where information belongs), `plans/` (point-in-time design docs + implementation plans), `superpowers/plans/` (plans written by the superpowers planning skills, same rules), `research/` (deep-dive findings), `climate-setup.md`
+  - `homelab/seapickle/`: beach house Raspberry Pi 3B+ (Tailscale jump box, connectivity probes); see `homelab/seapickle/README.md`
+- `docs/`: `CONVENTIONS.md` (where information belongs), `plans/` (point-in-time design docs + implementation plans), `research/` (deep-dive findings), `climate-setup.md`
 - `tests/`: pytest tests, mirroring source layout
 - `scripts/`: shared utilities: `dotenv` (builds `.env`), `service-env` (filters `.env.template` per service for `op run`), `quote-env-values`, `locations-filter.jq` (1Password items to the locations registry), `secret_entry.py` (`just secret-entry`, the escape hatch when 1Password is unreachable)
 - `.parkinglot/`: gitignored session handoffs for the agent's park/unpark workflow

@@ -1,14 +1,12 @@
 # Homelab Service Deploy Redesign: Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Replace the current "Mac materializes `.env`, scp's it to picklelab" deploy flow with a host-side 1Password `op run` secrets model driven by a single remote `ssh` call, and move the two extractable services (`second-brain-agent`, `homelab/dev`) plus the two split-repo apps' compose ownership (`brineworks-server`/`brineworks-agent`, `nikke`) out of picklehome where they don't belong.
 
 **Architecture:** Every `homelab/services/<name>/deploy.sh` currently depends on a `.env` file scp'd from the Mac. That file goes away entirely. Instead, two read-only 1Password service-account tokens live on picklelab (`/etc/opt/homelab/op-token-{picklehome,pickleclaw}`, 0600), and each service's systemd unit wraps its `docker compose up` in `op run --env-file=<filtered-template>`, resolving secrets straight from 1Password at container-start time — no secret ever touches disk on picklelab or the Mac. `scripts/service-env` gains a template-filtering mode that turns the committed `.env.template` (safe, `op://`-reference-only) into a per-service filtered copy in the same op-run-compatible syntax. Once no `.env` needs scp'ing, `just deploy-<service>` on the Mac collapses to one `ssh picklelab "cd /opt/homelab && git pull && homelab/services/<name>/deploy.sh"` call, matching the pattern `climate-auto-switch`/`github-actions-runner`/etc. already use for their ssh step (they just don't have the scp yet removed). Repo-ownership moves (extracting `second-brain-agent` and `homelab/dev`, and relocating `brineworks`/`nikke`'s `compose.yaml` to their own repos) are orthogonal to the secrets/execution work and land as a separate wave after the secrets model is proven on at least two services, so a bad extraction doesn't block the secrets rollout or vice versa.
 
 **Tech Stack:** Bash (`deploy.sh`, `Justfile` recipes via `just`), Docker Compose, systemd, 1Password CLI (`op`) service accounts, Tailscale Services.
 
-**Spec:** [docs/plans/2026-08-10-homelab-service-deploy-design.md](../../plans/2026-08-10-homelab-service-deploy-design.md), sections 1-3 only (repo/compose ownership, deploy execution model, secrets injection). Section 3a (Automic Vault, Mac-side dev secrets) and section 5 (further deploy.sh app/host split) are explicitly out of scope for this plan — see that doc's "Open questions for implementation planning."
+**Spec:** [docs/plans/2026-08-10-homelab-service-deploy-design.md](2026-08-10-homelab-service-deploy-design.md), sections 1-3 only (repo/compose ownership, deploy execution model, secrets injection). Section 3a (Automic Vault, Mac-side dev secrets) and section 5 (further deploy.sh app/host split) are explicitly out of scope for this plan — see that doc's "Open questions for implementation planning."
 
 ## Global Constraints
 

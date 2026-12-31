@@ -56,6 +56,7 @@ PATHS=(
     /srv/data/openclaw/gog-config
     /srv/data/obsidian-sync/config
     /srv/data/woodpecker/ts-state
+    /srv/data/skift/snapshots
 )
 
 for path in "${TREES[@]}" "${PATHS[@]}"; do

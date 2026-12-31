@@ -1,7 +1,5 @@
 # Woodpecker CI on picklelab — Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Stand up self-hosted Woodpecker CI on picklelab serving test-only pipelines for pirpg and brineworks, with Funnel ingress on a zero-privilege tailscale sidecar and CI step isolation via a rootless Docker daemon.
 
 **Architecture:** Three containers (tailscale sidecar + woodpecker-server + woodpecker-agent) share one network namespace; the sidecar owns the `woodpecker.tail2023b7.ts.net` node identity and runs Funnel (userspace mode) from a checked-in `funnel.json`. The agent spawns CI step containers on a *separate rootless dockerd* running as a dedicated unprivileged `ci` user, so a compromised step cannot read the host secret superset. Deploy follows the existing homelab pattern (`just deploy-woodpecker` → `service-env` filter → scp → remote `deploy.sh` → systemd).

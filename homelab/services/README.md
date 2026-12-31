@@ -88,6 +88,8 @@ Containers that write to `/srv/data/<service>/` bind mounts run as a **non-root 
 | openclaw | 1000:1000 | Image default (node); `compose.yaml` `user: "1000:1000"` |
 | open-webui | 1000:1000 | `compose.yaml` `user: "1000:1000"` + custom `Dockerfile` chowning `/app/backend/open_webui/static` at build time (stock image untested non-root, see service README "Non-root fix") |
 | open-terminal | 1000:1000 | Image default (`useradd -m` on Debian base, no explicit uid); confirmed via `docker top` at first deploy, see `homelab/services/open-webui/deploy.sh` |
+| skift | 65532:65532 | `compose.yaml` `user: "65532:65532"` (the image's own uid); `deploy.sh` chowns `/srv/data/skift/state` and `snapshots` |
+| skift postgres | 999 | Image default; the postgres entrypoint chowns `/srv/data/skift/db` on first start; excluded from restic |
 | nikke | 1000:1000 | `compose.yaml` `user: "1000:1000"`; Dockerfile `useradd -u 1000`; `deploy.sh` chowns `/srv/data/nikke` |
 
 **Cross-service volume sharing** requires uid alignment at both ends:
@@ -113,7 +115,7 @@ services:
       - TS_AUTHKEY=${TS_AUTHKEY}          # reusable, tagged auth key; in the filtered .env
       - TS_STATE_DIR=/var/lib/tailscale   # node identity persists across recreates
       - TS_USERSPACE=false                # kernel/TUN mode: required for arbitrary UDP
-      - TS_EXTRA_ARGS=--advertise-tags=tag:server
+      - TS_EXTRA_ARGS=--advertise-tags=tag:<name>  # its own tag (docs/adr/0005), declared and listed per network/README.md "Tailnet policy"
     volumes:
       - /srv/data/<name>/ts-state:/var/lib/tailscale
     devices:
@@ -164,17 +166,79 @@ Nightly restic backups of `/srv/data` with Postgres dumps. Runs as a dedicated `
 |---|---|
 | **Purpose** | Nightly backup of all service data |
 | **Compose** | N/A (restic runs directly on host, no container) |
-| **Data** | `/srv/backups/restic` (restic repository on local SSD) |
+| **Data** | `/srv/backups/restic` (restic repository on local SSD), copied nightly to `/mnt/backup-sandisk/restic` (separate USB disk) |
 | **Access** | No UI. systemd timer at 3am. |
 | **Env vars** | `RESTIC_REPOSITORY`, `RESTIC_PASSWORD` |
 | **Backup** | This IS the backup service |
 | **Restart** | N/A (runs on timer) |
 
-Retention: 7 daily, 4 weekly, 6 monthly (GFS). Future: Synology NAS, S3 offsite.
+Retention: 7 daily, 4 weekly, 6 monthly (GFS). Future: offsite repo on Backblaze B2.
 
-Commands: `just deploy-backup`, `just backup-now`, `just backup-snapshots`, `just backup-status`, `just backup-logs`
+Commands: `just deploy-backup`, `just backup-now`, `just backup-second-now`, `just backup-snapshots`, `just backup-second-snapshots`, `just backup-status`, `just backup-logs`
 
 See [backup/README.md](backup/README.md) for what's captured and restore procedure.
+
+---
+
+### notify
+
+Telegram alerts. Pipe text into `notify-telegram.sh`, or add `OnFailure=notify-failure@%n.service` to a unit.
+
+| | |
+|---|---|
+| **Purpose** | Get picklelab alerts and failed-unit logs to Josh's phone |
+| **Compose** | N/A (host script plus a systemd template unit, no container) |
+| **Data** | None |
+| **Access** | No UI. Delivers to the `picklehomealertbot` Telegram bot |
+| **Env vars** | `TELEGRAM_ALERT_BOT_TOKEN`, `TELEGRAM_ALERT_CHAT_ID` |
+| **Backup** | N/A |
+| **Restart** | N/A (oneshot, runs only on failure or when piped to) |
+
+Commands: `just deploy-notify`
+
+See [notify/README.md](notify/README.md).
+
+---
+
+### disk-monitor
+
+Checks `/`, `/srv`, `/srv/containerd` and `/srv/ci-docker` every 2 hours and sends a Telegram alert on high usage, fast growth or a failed check. Silent when healthy.
+
+| | |
+|---|---|
+| **Purpose** | Warn before a mount fills up |
+| **Compose** | N/A (host systemd timer, no container) |
+| **Data** | `/var/lib/disk-monitor/disk-monitor.csv` (usage history, regenerable, not backed up) |
+| **Access** | No UI. systemd timer every 2 hours. |
+| **Env vars** | None of its own. Delivery uses the `notify` service's vars |
+| **Backup** | No (history is regenerable) |
+| **Restart** | N/A (runs on timer) |
+
+Run `just deploy-notify` before `just deploy-disk-monitor`. The deploy refuses to continue without the notify template.
+
+Commands: `just deploy-notify`, `just deploy-disk-monitor`, `just disk-monitor-run-now`
+
+See [disk_monitor/README.md](disk_monitor/README.md).
+
+---
+
+### host-state
+
+Writes one JSON report of failing timers, units and sites on picklelab every 5 minutes. brined-almanac pulls it and files a task when a check stays bad.
+
+| | |
+|---|---|
+| **Purpose** | Get a taskwarrior task filed when a timer, unit or site breaks |
+| **Compose** | N/A (host systemd timer, no container) |
+| **Data** | `/var/lib/host-state/picklelab.json` (regenerated every run, not backed up) |
+| **Access** | No UI. Read over ssh with a key fenced to one command |
+| **Env vars** | None |
+| **Backup** | No (regenerable) |
+| **Restart** | N/A (runs on timer) |
+
+Commands: `just deploy-host-state`, `just host-state-run-now`
+
+See [host-state/README.md](host-state/README.md).
 
 ---
 
@@ -192,7 +256,7 @@ Weekly docker prune (both roots) + a passwordless `disk-report` diagnostic. Keep
 | **Backup** | N/A |
 | **Restart** | N/A (runs on timer) |
 
-Prunes dangling images + build cache on the main dockerd and the rootless `ci` dockerd. Ships a root-owned `disk-report` at `/usr/local/sbin`, passwordless-sudo-able via a pinned `/etc/sudoers.d/docker-prune`.
+Prunes dangling images (not build cache) on the main dockerd and the rootless `ci` dockerd. Ships a root-owned `disk-report` at `/usr/local/sbin`, passwordless-sudo-able via a pinned `/etc/sudoers.d/docker-prune`.
 
 Commands: `just deploy-disk-hygiene`, `just docker-prune-now`, `just docker-prune-status`, `just docker-prune-logs`, `just disk-report`
 
@@ -239,6 +303,26 @@ See [brineworks-server/README.md](brineworks-server/README.md) for full setup.
 
 ---
 
+### bugsink
+
+Self-hosted error tracker (Sentry SDK protocol) for the Brent stack: brineworks-server's exceptions and Brent's failed tool calls.
+
+| | |
+|---|---|
+| **Purpose** | Group failures into issues, track resolve and regress |
+| **Compose** | `/opt/homelab/homelab/services/bugsink/` |
+| **Data** | `/srv/data/bugsink/` (Postgres) |
+| **Access** | `https://bugsink.<tailnet>.ts.net` (Tailscale Services, port 8380 internally) |
+| **Env vars** | `BUGSINK_SECRET_KEY`, `BUGSINK_DB_PASSWORD`, `BUGSINK_ADMIN_EMAIL`, `BUGSINK_ADMIN_PASSWORD` |
+| **Backup** | Yes, nightly (`pg_dumpall` via the `backup` service's `dump_postgres`) |
+| **Restart** | `restart: unless-stopped`; `bugsink-vacuum.timer` daily for the 90-day age cap |
+
+Commands: `just deploy-bugsink`, `just bugsink-verify`, `just bugsink-logs`
+
+See [bugsink/README.md](bugsink/README.md) for retention, secrets and the first-deploy order.
+
+---
+
 
 ---
 
@@ -259,6 +343,26 @@ Self-hosted Taskwarrior sync server. Replicates the Mac's `~/.task` to picklelab
 Commands: `just deploy-taskchampion`, `just taskchampion-status`, `just taskchampion-logs`, `just taskchampion-logs-follow`
 
 See [taskchampion-sync/README.md](taskchampion-sync/README.md) for full setup.
+
+---
+
+### skift
+
+Self-hosted personal backlog (Go service + PostgreSQL), replacing taskwarrior. Runs as its own tailnet node instead of behind Tailscale Services, because it identifies callers by their tailnet node and would see only loopback behind the serve proxy.
+
+| | |
+|---|---|
+| **Purpose** | Backlog for the Mac's `skift` CLI and the brined-almanac stack |
+| **Compose** | `/opt/homelab/homelab/services/skift/` |
+| **Data** | `/srv/data/skift/` (`db/` Postgres, `state/` tailnet node, `snapshots/` nightly `skift admin snapshot`) |
+| **Access** | `http://skift.<tailnet>.ts.net` (the container's own tailnet node, tcp:80; no host port, no `svc:`) |
+| **Env vars** | `SKIFT_POSTGRES_PASSWORD`, `SKIFT_TS_AUTHKEY` |
+| **Backup** | Snapshots only: `skift-snapshot.timer` writes them at 02:30 and restic picks them up. `db/` and `state/` are excluded |
+| **Restart** | `restart: unless-stopped` |
+
+Commands: `just deploy-skift`
+
+See [skift/README.md](skift/README.md) for why it deviates from the default and the one-time setup steps.
 
 ---
 
@@ -294,7 +398,7 @@ Self-hosted OpenClaw gateway (chat -> agent that can act), reached via Telegram 
 | **Compose** | `/opt/homelab/homelab/services/openclaw/` |
 | **Data** | `/srv/data/openclaw/` (config, workspace/memory repo, auth-profile store, drop-in CLI dir) |
 | **Access** | `https://openclaw.<tailnet>.ts.net` (Tailscale Services, port 18789 internally) + gateway token; Telegram bot gated by a chat-ID allowlist |
-| **Env vars** | `OPENCLAW_HOST`, `OPENCLAW_GATEWAY_TOKEN`, `OLLAMA_API_KEY`, `OPENROUTER_API_KEY`, `TELEGRAM_BOT_TOKEN`, `GEMINI_API_KEY`, `OPENCLAW_ALLOWED_CHAT_IDS`, `GOOGLE_PLACES_API_KEY`, `OPENCLAW_WORKSPACE_DEPLOY_KEY_B64`, `OPENCLAW_WORKSPACE_GITHUB_TOKEN`, `OPENCLAW_PICKLECLAW_DEPLOY_KEY_B64`, `GOG_MCP_TOKEN`, `GOG_KEYRING_PASSWORD`, `OPENCLAW_IMAGE` |
+| **Env vars** | `OPENCLAW_HOST`, `OPENCLAW_GATEWAY_TOKEN`, `OLLAMA_API_KEY`, `BRAVE_API_KEY`, `OPENROUTER_API_KEY`, `TELEGRAM_BOT_TOKEN`, `GEMINI_API_KEY`, `OPENCLAW_ALLOWED_CHAT_IDS`, `GOOGLE_PLACES_API_KEY`, `OPENCLAW_WORKSPACE_GITHUB_TOKEN`, `OPENCLAW_PICKLECLAW_DEPLOY_KEY_B64`, `GOG_MCP_TOKEN`, `GOG_KEYRING_PASSWORD`, `OPENCLAW_IMAGE` |
 | **Backup** | Yes, nightly (`/srv/data/openclaw` picked up by restic) |
 | **Restart** | `restart: unless-stopped` |
 
@@ -339,7 +443,7 @@ Roster dashboard for NIKKE, backed by a SQLite store synced from blablalink.com 
 | **Env vars** | None (no secrets; no `.env.vars` file or op-run template needed) |
 | **Backup** | Yes, nightly (`/srv/data/nikke` picked up by the `/srv/data` restic job, no per-service registration) |
 | **Restart** | `serve`: `restart: unless-stopped`; `sync`: `run --rm` from `nikke-sync.timer` (every 6h) |
-| **Source** | `technicalpickles/nikke-roster-scanner` (private repo), cloned to `/opt/nikke-roster-scanner` on host |
+| **Source** | `technicalpickles/nikke-roster-scanner` (private repo), cloned to `/opt/nikke-roster-scanner` on host (for its `compose.yaml` and commit sha); the image is published to `ghcr.io/technicalpickles/nikke` by its Woodpecker pipeline and pulled as root |
 
 Commands: `just deploy-nikke`, `just nikke-logs`, `just nikke-logs-follow`, `just nikke-sync-now`, `just nikke-login`
 
