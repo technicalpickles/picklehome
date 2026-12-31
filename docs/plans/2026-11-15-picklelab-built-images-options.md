@@ -1,6 +1,8 @@
 # How picklelab should get its application images (options)
 
-Status: **options sketch, no decision yet.** Nothing here changes a service.
+Status: **decided, option B.** A snapshot from 2026-11-15, kept for the comparison and the
+hypotheses. What was built is in
+[the GHCR publishing design](2026-11-15-ghcr-image-publishing-design.md).
 
 Background: on 2026-11-14 three images built on picklelab lost layers on disk
 (`obsidian-sync:latest`, `brineworks-server:local`, `openclaw-goplaces-node:latest`)
@@ -9,7 +11,7 @@ was the rootless `ci` store. Five other host-built images were also intact. The 
 is **not settled**: the weekly `docker builder prune` is the leading suspect, but a
 clean repro did not break anything. Evidence and hypotheses:
 [`docs/research/picklelab-image-store-damage-2026-11/`](../research/picklelab-image-store-damage-2026-11/README.md)
-(PR #226, branch `docker-prune-detector`; the link resolves once it merges).
+(PR #226).
 
 ## What we're deciding
 

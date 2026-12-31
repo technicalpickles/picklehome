@@ -6,8 +6,7 @@ picklehome images and brineworks-server run from GHCR on picklelab. The brinewor
 ran and its results are under "Pilot: brineworks-server". Still designed only: PR images,
 the PR sweep, the rollback drill, and the long-term push credential.
 
-Follows [the options sketch](2026-11-15-picklelab-built-images-options.md) (branch
-`picklelab-built-images-options`; the link resolves once it merges) and picks its
+Follows [the options sketch](2026-11-15-picklelab-built-images-options.md) and picks its
 **option B**: build in CI, push to a registry, and have the host only pull. This
 document fills in the registry choice, the build mechanics on the rootless Woodpecker
 daemon, the auth, and a pilot. The tools and techniques compared along the way are in
