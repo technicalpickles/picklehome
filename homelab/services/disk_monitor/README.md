@@ -3,8 +3,9 @@
 Disk usage monitoring with rate-of-change detection and alerting.
 
 **What it does:**
-- Checks `/`, `/srv`, `/srv/containerd` and `/srv/ci-docker` on picklelab over ssh.
-  A mount that doesn't exist yet (before the Docker split) is skipped, not an error
+- Checks `/`, `/srv`, `/srv/containerd`, `/srv/ci-docker` and `/mnt/backup-sandisk` on
+  picklelab over ssh. A mount that is missing is skipped, not an error. The backup
+  service is what alerts when the backup disk isn't mounted
 - Tracks usage history in CSV (rate calculation, trend analysis)
 - Alerts when:
   - Usage > 80% (warning) or > 90% (critical)

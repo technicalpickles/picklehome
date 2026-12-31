@@ -3,8 +3,8 @@
 Turn the old picklelab boot SSD (SanDisk SDSSDA120G, 111.8G, in the Ugreen USB
 case) into a second local backup target, mounted at `/mnt/backup-sandisk`.
 
-This runbook only prepares the disk and the mount. Writing a second restic
-repo to it is a separate change to `homelab/services/backup/`.
+This runbook only prepares the disk and the mount. The restic repo on it belongs
+to the backup service (`homelab/services/backup/README.md`, "Second repo").
 
 ## Why it looks like this
 
@@ -99,13 +99,11 @@ unplugged-reboot checks were not run.
 
 ## After this
 
-1. Add `/mnt/backup-sandisk` to `FILESYSTEMS` in
-   `homelab/services/disk_monitor/disk_monitor.py`.
-2. Backup change: second restic repo, `mountpoint -q` check before writing it,
-   alert if missing without failing the primary backup.
+Run `just deploy-backup`. It creates the restic repo on the disk, and refuses if
+the disk isn't mounted. `just backup-second-now` then fills it.
 
 ## Replacing the disk later
 
 Repeat from "Before you start" with the new disk's by-id link, then change the
-UUID in `/etc/fstab`. Restic repos on a replaced disk are gone, so re-init the
-second repo and let the next nightly backup repopulate it.
+UUID in `/etc/fstab`. The restic repo on the old disk is gone, so do "After this"
+again to create and fill a new one.

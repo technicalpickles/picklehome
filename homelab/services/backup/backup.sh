@@ -3,7 +3,7 @@
 set -uo pipefail
 
 BACKUP_TAG="nightly"
-DATA_DIR="/srv/data"
+DATA_DIR="${BACKUP_DATA_DIR:-/srv/data}"
 
 # --- Database dumps ---
 # Each dump lands in the service's data dir so restic picks it up automatically.
@@ -134,11 +134,17 @@ restic forget \
     --keep-weekly 4 \
     --keep-monthly 6 \
     --prune
+FORGET_EXIT=$?
 
 echo "==> Backup complete"
 restic snapshots --tag "$BACKUP_TAG" --latest 3
 
-# Exit non-zero if anything went sideways, so systemd marks the run as failed.
+# Exit non-zero if anything went sideways, so systemd marks the run as failed
+# and doesn't start backup-second-repo.service.
+if [ "$FORGET_EXIT" -ne 0 ]; then
+    echo "ERROR: restic forget --prune failed with exit $FORGET_EXIT: snapshot saved but old ones not pruned" >&2
+    exit 1
+fi
 if [ "$DUMP_FAILURES" -gt 0 ]; then
     echo "WARNING: $DUMP_FAILURES database dump(s) failed" >&2
     exit 1

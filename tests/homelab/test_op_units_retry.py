@@ -7,7 +7,8 @@ Restart=no then stays failed for good, even though Docker's own restart policies
 the containers back. That happened to brineworks-server (Oct 10-16 2026) and to
 open-webui, openclaw, taskchampion-sync and woodpecker (2026-11-23).
 
-Timer-driven units are exempt: their timer is the retry.
+Timer-driven units are exempt: their timer is the retry. So are units with no
+[Install] section, which another unit starts (backup-second-repo).
 """
 import re
 from pathlib import Path
@@ -31,7 +32,7 @@ def boot_op_units():
         d = directives(unit)
         if not re.search(r"(^|/)(op run|op-run[\w-]*\.sh)\b", d.get("ExecStart", "")):
             continue
-        if unit.with_suffix(".timer").exists():
+        if unit.with_suffix(".timer").exists() or "WantedBy" not in d:
             continue
         yield unit
 

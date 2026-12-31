@@ -166,15 +166,15 @@ Nightly restic backups of `/srv/data` with Postgres dumps. Runs as a dedicated `
 |---|---|
 | **Purpose** | Nightly backup of all service data |
 | **Compose** | N/A (restic runs directly on host, no container) |
-| **Data** | `/srv/backups/restic` (restic repository on local SSD) |
+| **Data** | `/srv/backups/restic` (restic repository on local SSD), copied nightly to `/mnt/backup-sandisk/restic` (separate USB disk) |
 | **Access** | No UI. systemd timer at 3am. |
 | **Env vars** | `RESTIC_REPOSITORY`, `RESTIC_PASSWORD` |
 | **Backup** | This IS the backup service |
 | **Restart** | N/A (runs on timer) |
 
-Retention: 7 daily, 4 weekly, 6 monthly (GFS). Future: Synology NAS, S3 offsite.
+Retention: 7 daily, 4 weekly, 6 monthly (GFS). Future: offsite repo on Backblaze B2.
 
-Commands: `just deploy-backup`, `just backup-now`, `just backup-snapshots`, `just backup-status`, `just backup-logs`
+Commands: `just deploy-backup`, `just backup-now`, `just backup-second-now`, `just backup-snapshots`, `just backup-second-snapshots`, `just backup-status`, `just backup-logs`
 
 See [backup/README.md](backup/README.md) for what's captured and restore procedure.
 
