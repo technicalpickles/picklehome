@@ -12,6 +12,7 @@ import aiohttp
 from nest.sdm.auth import get_access_token, load_config
 
 BASE_URL = "https://smartdevicemanagement.googleapis.com/v1"
+LIKELY_ECO_GAP_C = 2 * 5 / 9  # 2°F below the heat setpoint
 
 
 class SDMError(Exception):
@@ -44,6 +45,8 @@ class NestDevice:
     setpoint_heat_c: float | None = None
     setpoint_cool_c: float | None = None
     humidity_percent: int | None = None
+    hvac_status: str | None = None  # HEATING / COOLING / OFF
+    manual_eco: bool = False  # eco a person turned on. Automatic eco reads as off, so use eco_state
     # Camera/doorbell-specific -- a doorbell is a camera plus a chime trait, so
     # this is keyed off trait presence, not device_type.
     has_live_stream: bool = False
@@ -51,6 +54,23 @@ class NestDevice:
     @property
     def id(self) -> str:
         return self.name.rsplit("/", 1)[-1]
+
+    @property
+    def eco_state(self) -> str | None:
+        """ON, LIKELY, or None when nothing suggests eco.
+
+        SDM has no value for eco that starts by itself: the trait says OFF and
+        the setpoint keeps its normal value. LIKELY means the room is well below
+        the heat setpoint and the thermostat isn't asking for heat.
+        """
+        if self.manual_eco:
+            return "ON"
+        if self.mode not in ("HEAT", "HEATCOOL") or self.hvac_status != "OFF":
+            return None
+        if self.ambient_temperature_c is None or self.setpoint_heat_c is None:
+            return None
+        gap = self.setpoint_heat_c - self.ambient_temperature_c
+        return "LIKELY" if gap >= LIKELY_ECO_GAP_C else None
 
 
 def _device_type(raw_type: str) -> str:
@@ -118,6 +138,10 @@ def parse_device(raw: dict) -> NestDevice:
         device.setpoint_cool_c = setpoint.get("coolCelsius")
         device.humidity_percent = traits.get("sdm.devices.traits.Humidity", {}).get(
             "ambientHumidityPercent"
+        )
+        device.hvac_status = traits.get("sdm.devices.traits.ThermostatHvac", {}).get("status")
+        device.manual_eco = (
+            traits.get("sdm.devices.traits.ThermostatEco", {}).get("mode") == "MANUAL_ECO"
         )
 
     return device

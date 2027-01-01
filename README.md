@@ -212,7 +212,7 @@ How they're written:
   - `climate/ambient/`: Ambient Weather outdoor temp
   - `climate/outdoor_air/`: Google Air Quality + Pollen APIs (AQI, pollutants, pollen UPI)
   - `climate/config/`: YAML config (thermostats, schedule, comforts, weather, purifiers)
-  - `climate/spec/`: source of truth for thermostat behavior (hvac-spec.md)
+  - `climate/spec/`: source of truth for thermostat behavior (hvac-spec.md, and beachhouse.md for the beach house)
   - `climate/floorplan/`: HVAC floor-plan GeoJSON (gitignored, synced to the vault)
 - `lighting/`: Lutron Caseta + Philips Hue control; see `lighting/README.md`
 - `network/`: Network diagnostic and profiling scripts, `TOPOLOGY.md`, `investigations/`, and the floor-plan pipeline (`floorplan_dxf_to_geojson.py`, output in gitignored `network/floorplan/`); see `network/README.md`

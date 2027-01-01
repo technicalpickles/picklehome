@@ -42,6 +42,12 @@ def _format_one_line(device: NestDevice, name_width: int) -> str:
             detail += f"  heat→{_format_temp(device.setpoint_heat_c)}"
         if device.setpoint_cool_c is not None:
             detail += f"  cool→{_format_temp(device.setpoint_cool_c)}"
+        if device.hvac_status in ("HEATING", "COOLING"):
+            detail += f"  {device.hvac_status.lower()}"
+        if device.eco_state == "ON":
+            detail += "  eco"
+        elif device.eco_state == "LIKELY":
+            detail += "  probably in eco (not heating)"
     else:
         detail = device.device_type.lower() + (", live stream" if device.has_live_stream else "")
     return f"  {name}  {status}  {detail}"

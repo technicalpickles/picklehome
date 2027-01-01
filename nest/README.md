@@ -85,6 +85,11 @@ nest/
 
 ## Findings
 
+### SDM leaves things out, and its silence isn't an answer
+
+- **Automatic eco reads as off.** On 2026-12-31 both beach house thermostats were in eco in the Google Home app while SDM returned `ThermostatEco.mode: OFF` and the normal setpoint. The trait only has `MANUAL_ECO` and `OFF`. Use `NestDevice.eco_state`, never the raw trait: `LIKELY` means the room is 2°F or more below the setpoint and the thermostat isn't asking for heat. It can also show for a moment after someone turns the heat up. A thermostat in eco looks just like failed heating, so check the app for eco before calling the heat broken. How we want the house heated is in [`climate/spec/beachhouse.md`](../climate/spec/beachhouse.md).
+- **SDM isn't the only Nest API.** It has no schedule, no Home/Away, and doesn't say who changed a setting. The private API behind Google's own apps has all three, going by other people's published definitions: [schedules](https://github.com/tronikos/nest_legacy/blob/main/protobuf/nest/trait/hvac.proto), and [Home/Away and who made a change](https://github.com/mycon/nest-observe). It needs a browser Google login, and we haven't tried it on these houses. So say "SDM doesn't expose it", not "there's no API".
+
 ### Cameras and doorbells never report connectivity — this is a real SDM API gap, not a bug
 
 `sdm.devices.traits.Connectivity` is present and reliable for `THERMOSTAT` devices (`status: ONLINE`/`OFFLINE`), but is completely absent from every `CAMERA` and `DOORBELL` device response, confirmed live across 8 devices on 2 structures. `just nest status` shows `unknown` for every camera/doorbell's connectivity — this is the honest state, not a parsing gap.

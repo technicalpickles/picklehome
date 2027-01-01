@@ -1,5 +1,8 @@
 """Tests for nest.sdm.client trait parsing (pure logic, no network)."""
 
+import pytest
+
+from nest.nest_cli import _format_one_line
 from nest.sdm.client import parse_device, parse_structure
 
 
@@ -121,3 +124,52 @@ def test_parse_doorbell_device_has_live_stream():
     device = parse_device(raw)
     assert device.device_type == "DOORBELL"
     assert device.has_live_stream is True
+
+
+def _thermostat(room, setpoint, hvac="OFF", eco="OFF", mode="HEAT"):
+    return parse_device(
+        {
+            "name": "enterprises/proj/devices/dev7",
+            "type": "sdm.devices.types.THERMOSTAT",
+            "traits": {
+                "sdm.devices.traits.Info": {"customName": "Downstairs"},
+                "sdm.devices.traits.ThermostatMode": {"mode": mode},
+                "sdm.devices.traits.ThermostatEco": {"mode": eco},
+                "sdm.devices.traits.ThermostatHvac": {"status": hvac},
+                "sdm.devices.traits.Temperature": {"ambientTemperatureCelsius": room},
+                "sdm.devices.traits.ThermostatTemperatureSetpoint": (
+                    {} if setpoint is None else {"heatCelsius": setpoint}
+                ),
+            },
+        }
+    )
+
+
+@pytest.mark.parametrize(("room", "setpoint"), [(21.319992, 24.0), (21.909988, 23.5)])
+def test_automatic_eco_is_reported_though_sdm_says_off(room, setpoint):
+    """Readings from 2026-12-31, when the Google Home app showed eco and SDM said OFF."""
+    device = _thermostat(room, setpoint)
+    assert device.eco_state == "LIKELY"
+    assert "probably in eco" in _format_one_line(device, 10)
+
+
+@pytest.mark.parametrize(
+    "device",
+    [
+        _thermostat(20.709991, 21.11111, hvac="HEATING"),
+        _thermostat(18.0, 21.11111, hvac="HEATING"),
+        _thermostat(21.309998, 21.11111),
+        _thermostat(20.8, 21.11111),
+        _thermostat(15.0, None, mode="OFF"),
+    ],
+    ids=["heating", "far below but heating", "at setpoint", "just under", "turned off"],
+)
+def test_normal_heating_is_not_called_eco(device):
+    assert device.eco_state is None
+    assert "eco" not in _format_one_line(device, 10)
+
+
+def test_manual_eco_is_reported_as_on():
+    device = _thermostat(21.0, None, eco="MANUAL_ECO")
+    assert device.eco_state == "ON"
+    assert _format_one_line(device, 10).endswith("  eco")
