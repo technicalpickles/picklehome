@@ -12,7 +12,7 @@ services:
       OLLAMA_API_KEY: ${OLLAMA_API_KEY:?required}          # ollama-cloud is a built-in provider, no custom config needed
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?required}  # embeddings only — Ollama Cloud doesn't support them
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?required}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:?required}          # web_search (gemini provider) — see openclaw.tools.json5
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?required}          # web_search rollback, and OpenClaw's google plugin (media) — see README.md
       OPENCLAW_ALLOWED_CHAT_IDS: ${OPENCLAW_ALLOWED_CHAT_IDS:?required}
       # Resolved by the gateway's config loader into mcp.json5's Authorization
       # header for the gog MCP server -- see openclaw-config/mcp.json5 in pickleclaw.
