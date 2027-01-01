@@ -110,11 +110,16 @@ def test_load_weather_config_missing_file(tmp_path):
 
 # --- get_configured_macs ---
 
-def test_get_configured_macs():
+# Importing network/ or lighting/ calls load_dotenv(), which finds the nearest .env in a
+# parent directory, so in a full run a real AMBIENT_STATION_MACS can already be set.
+
+def test_get_configured_macs(monkeypatch):
+    monkeypatch.delenv("AMBIENT_STATION_MACS", raising=False)
     config = {"stations": [{"mac": "AA:BB"}, {"name": "no-mac"}, {"mac": "CC:DD"}]}
     assert get_configured_macs(config) == ["AA:BB", "CC:DD"]
 
-def test_get_configured_macs_empty():
+def test_get_configured_macs_empty(monkeypatch):
+    monkeypatch.delenv("AMBIENT_STATION_MACS", raising=False)
     assert get_configured_macs({}) == []
 
 def test_get_configured_macs_env_overrides_yaml(monkeypatch):
