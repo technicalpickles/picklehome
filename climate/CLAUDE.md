@@ -11,4 +11,6 @@ See @README.md for command reference, architecture, and module structure.
 3. **If only fixing a drift**, update YAML to match the spec.
 4. **Validate** with `just climate-validate` to confirm the remote Ecobee matches.
 
+The beach house has its own spec, `spec/beachhouse.md`. Read it before suggesting or changing anything on its Nest thermostats or ductless heads.
+
 Never change `schedule.yaml` or `comforts.yaml` without the spec as reference.

@@ -212,4 +212,5 @@ climate/
   config/                  # YAML configuration (see table above)
   spec/
     hvac-spec.md           # Source of truth for thermostat behavior
+    beachhouse.md          # How we want the beach house heated
 ```
